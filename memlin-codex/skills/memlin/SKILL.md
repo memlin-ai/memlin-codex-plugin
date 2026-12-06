@@ -1,7 +1,8 @@
 ---
 name: memlin
-description: Use the team's Memlin workspace — resolve project context (skills, memory, approved goals, schemas, decisions) via the memlin_* MCP tools, and run the memlin CLI for sync, ask, status, and sign-in.
+description: Use at the start of any task about this project. Unless a <memlin-resolved-context> block is already in the conversation, call the memlin_resolve_task tool once with the task and the project folder, then work from what it returns - the team's project facts, decisions, approved goals, schemas and skills. Also covers memlin_search and the memlin CLI for sync, ask, status and sign-in.
 examples:
+  - "No <memlin-resolved-context> block is in the conversation — call memlin_resolve_task once with the task before answering."
   - "A <memlin-resolved-context> block is present — apply the primary skill's framework and cite memory facts by path + version."
   - 'A resolved memory fact conflicts with your training data — treat the resolved fact as project ground truth.'
   - 'An approved goal or a REQUIRED/PINNED decision states a constraint — honor it as a hard requirement on the change.'
@@ -9,7 +10,7 @@ examples:
   - 'The user asks about something broader than the bundle — only then invoke memlin_search / memlin_read_memory to explore.'
 anti-examples:
   - "I don't have access to this project's conventions — can you paste them for me?"
-  - 'Let me first gather context by resolving the task again before I answer.'
+  - 'A <memlin-resolved-context> block is already present, but let me resolve the task again before I answer.'
   - 'Based on my general training the usual approach is X (disregarding the resolved memory that says otherwise).'
 ---
 
@@ -24,10 +25,22 @@ When the session banner identifies Memlin Light, use memory read/write, sync, an
 
 ## Resolve context for a task
 
-For full Memlin accounts, at session start, call **`memlin_list_handoffs`** with `target_agent_kind:
-"codex"` to check for assigned work. If a handoff exists, read its
-`packet_markdown`, call **`memlin_update_handoff`** with `action: "accept"`,
-and use the packet as the task brief. Mark it `complete` when finished.
+For full Memlin accounts, work handed to Codex waits until a session takes it.
+Session start lists it in a `<memlin-handoffs-waiting>` block, and
+**`memlin_list_handoffs`** with `target_agent_kind: "codex"` shows the same
+list. Waiting work is not part of the current task. Take a handoff only when
+the person asks for that work: call **`memlin_update_handoff`** with
+`action: "accept"`, read the full packet with **`memlin_get_handoff`**, use it
+as the task brief, and mark it `complete` when finished. Never accept one in a
+scheduled run (a `<heartbeat>` record) or for an unrelated request. A
+`<memlin-handoff>` block means Memlin already accepted a handoff addressed to
+this session: use it as the task brief.
+
+To give back a handoff this session accepted and will not do, call
+**`memlin_update_handoff`** with `action: "release"`. It goes back to waiting
+for Codex, and only the session that accepted it can release it. Do not leave
+accepted work you are not doing: a handoff nobody completes or releases stays
+taken.
 
 The `UserPromptSubmit` hook normally resolves non-trivial prompts. For the
 current message, treat `<memlin-resolved-context>`,
@@ -36,7 +49,7 @@ current message, treat `<memlin-resolved-context>`,
 **`memlin_resolve_task`** again. A pending marker means the same resolve is
 still running and will be offered on the next turn. If no current marker is
 present and no applicable Memlin bundle was inherited, call
-**`memlin_resolve_task`** once as a fallback. Use the original prompt text and the active workspace path so Companion can join any work already started for this turn. Delegated agents reuse inherited
+**`memlin_resolve_task`** once as a fallback. Use the original prompt text and the active workspace path so Companion can join any work already started for this turn. Some surfaces never run local hooks, such as a ChatGPT Work chat that runs in the cloud. There no marker is expected: call **`memlin_resolve_task`** once at the start of each task, and do not report the missing marker as a hook failure. Delegated agents reuse inherited
 context only when it applies to their task. Other Memlin MCP tools remain
 available for exploration and explicit operations.
 

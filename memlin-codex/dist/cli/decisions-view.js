@@ -24388,7 +24388,13 @@ var evidenceSchema = external_exports.object({
   navigation: external_exports.enum(["tab", "conditional tab", "hidden tab"]).optional(),
   group: external_exports.string().max(480).optional(),
   confidence: external_exports.literal("candidate").optional(),
-  states: external_exports.array(external_exports.object({ id: external_exports.string().max(120), label: external_exports.string().max(240) })).max(120).optional()
+  /** The screen's own file when a navigator registers it: a path inside the
+   * repository, never absolute or climbing out of it. */
+  component: external_exports.string().max(600).regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\0]+$/).optional().catch(void 0),
+  states: external_exports.array(external_exports.object({ id: external_exports.string().max(120), label: external_exports.string().max(240) })).max(120).optional(),
+  /** What a signed-out visitor gets at the live address: the page itself, or
+   * a sign-in wall (a page that needs the person signed in). */
+  access: external_exports.enum(["public", "sign_in"]).optional().catch(void 0)
 });
 var coverageSchema = external_exports.object({
   filesRead: external_exports.number().int().nonnegative(),

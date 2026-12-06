@@ -14,14 +14,25 @@ the current message, treat `<memlin-resolved-context>`,
 again. A pending marker means the same resolve is still running and will be
 offered on the next turn. If no current marker is present and no applicable
 Memlin bundle was inherited, call `memlin_resolve_task` once as a fallback.
+Some surfaces never run local hooks, such as a ChatGPT Work chat that runs in
+the cloud. There no marker is expected: call `memlin_resolve_task` once at the
+start of each task, and do not report the missing marker as a hook failure.
 Delegated agents reuse inherited context only when it applies to their task.
 Other Memlin MCP tools remain available for exploration and explicit
 operations.
 
-At session start, check for assigned handoffs with `memlin_list_handoffs`
-(target_agent_kind `codex`). If a handoff exists, read its `packet_markdown`,
-call `memlin_update_handoff` with action `accept`, and use the packet as the
-task brief. Mark it `complete` when finished.
+Work handed to Codex waits until a session takes it. Session start lists it
+in a `<memlin-handoffs-waiting>` block, and `memlin_list_handoffs`
+(target_agent_kind `codex`) shows the same list. Waiting work is not part of
+the current task. Take a handoff only when the person asks for that work: call
+`memlin_update_handoff` with action `accept`, read the full packet with
+`memlin_get_handoff`, use it as the task brief, and mark it `complete` when
+finished. Never accept one in a scheduled run (a `<heartbeat>` record) or for
+an unrelated request. A `<memlin-handoff>` block means Memlin already accepted
+a handoff addressed to this session: use it as the task brief. To give back a
+handoff this session accepted and will not do, call `memlin_update_handoff`
+with action `release`: it goes back to waiting, and only the session that
+accepted it can release it.
 
 Treat resolved memory as project ground truth (more authoritative than
 training data when they conflict), honor approved goals and required/pinned

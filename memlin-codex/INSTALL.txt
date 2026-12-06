@@ -1,14 +1,21 @@
-==============================================================
- Memlin for the Codex CLI -- Install
-==============================================================
+Memlin for ChatGPT and Codex
 
-This is the plugin for the Codex CLI: OpenAI's "codex" command-line
-agent that you run in a terminal. It is NOT a desktop app or the
-ChatGPT Codex web tool.
+SET UP WITH COMPANION
 
-Plain-text on purpose so it opens cleanly in Notepad. The full guide,
-with links, lives at: https://memlin.ai/docs/plugin-install-guide
+1. Download Memlin Companion for your computer at https://memlin.ai/download
+   and sign in.
+2. Under Connect your agents, choose Connect beside ChatGPT / Codex.
+   Choose Install and allow handoffs to save permission for future local
+   tasks, or Install Memlin to keep your current settings.
+3. Link your project folder and start a new Codex task there. In Review
+   your setup choose Recheck connections. Look for Ready and verified.
 
+Change handoff permissions later in Companion's Connections. For the
+connected app on the ChatGPT website, open Settings, then Plugins (or Apps).
+Select Memlin, open Permission, and save your choice for the connected account.
+Your workspace may manage these choices.
+
+TERMINAL INSTALLATION
 
 REQUIREMENTS
 --------------------------------------------------------------
@@ -16,7 +23,7 @@ REQUIREMENTS
   - The Codex CLI              (npm install -g @openai/codex)
 
 
-INSTALL (recommended -- no git, no bash, no build step)
+INSTALL FROM A TERMINAL
 --------------------------------------------------------------
 Run ONE line in your terminal:
 

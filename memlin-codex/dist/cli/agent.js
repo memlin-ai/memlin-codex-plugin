@@ -3529,182 +3529,6 @@ import http from "node:http";
 import crypto from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-var COMPANION_PROTOCOL = 1;
-var NO_COMPANION_ENV = "MEMLIN_NO_DAEMON";
-var IS_COMPANION_ENV = "MEMLIN_DAEMON";
-var COMPANION_SOCKET_ENV = "MEMLIN_COMPANION_SOCKET";
-function companionSocketPath(env = process.env) {
-  const override = env[COMPANION_SOCKET_ENV];
-  if (override) return override;
-  if (process.platform === "win32") {
-    return `\\\\.\\pipe\\memlin-companion-${os.userInfo().username}`;
-  }
-  return path.join(os.homedir(), ".config", "memlin", "run", "companion.sock");
-}
-var CONNECT_TIMEOUT_MS = 150;
-var DEFAULT_CALL_TIMEOUT_MS = 1e3;
-var CALL_TIMEOUTS = {
-  "workspace.resolve": 2e3,
-  // Asked before every prompt and tool call and answered from one small
-  // settings file: a Companion too busy to say so is treated as a refusal.
-  "workspace.remote-reporting": 300,
-  "nativeDevices.status": 3e4,
-  "nativeDevices.list": 3e4,
-  "nativeDevices.pairStart": 3e4,
-  "nativeDevices.pairConfirm": 3e4,
-  "nativeDevices.trust": 3e4,
-  "nativeDevices.revoke": 3e4,
-  "nativeDevices.renew": 6e4,
-  "nativeDevices.keyOffer": 6e4,
-  "nativeDevices.keyOffers": 6e4,
-  "nativeDevices.keyAccept": 6e4,
-  "resolve.start": 750,
-  "resolve.reuse": 4500,
-  "resolve.reserve": 750,
-  "resolve.reserve-late": 750,
-  "resolve.commit": 750,
-  "resolve.release": 500,
-  "resolve.report": 500,
-  "sync.now": 5e3,
-  "login.start": 1e4,
-  // Local-store reads walk the materialized doc tree on disk.
-  "memory.search": 2e3,
-  "memory.read": 2e3
-};
-var socketDeadUntil = 0;
-var SOCKET_DEAD_TTL_MS = 5e3;
-function companionDisabled(env = process.env) {
-  const off = env[NO_COMPANION_ENV];
-  if (off === "1" || off === "true" || off === "yes") return true;
-  return env[IS_COMPANION_ENV] === "1";
-}
-async function companionRequest(method, body, opts = {}) {
-  const env = opts.env ?? process.env;
-  if (companionDisabled(env)) return null;
-  if (Date.now() < socketDeadUntil) return null;
-  const timeoutMs = opts.timeoutMs ?? CALL_TIMEOUTS[method] ?? DEFAULT_CALL_TIMEOUT_MS;
-  const payload = JSON.stringify(body ?? {});
-  return new Promise((resolve) => {
-    let settled = false;
-    const fail = (markDead) => {
-      if (settled) return;
-      settled = true;
-      if (markDead) socketDeadUntil = Date.now() + SOCKET_DEAD_TTL_MS;
-      resolve(null);
-    };
-    const req = http.request(
-      {
-        socketPath: companionSocketPath(env),
-        path: `/v1/${method}`,
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "content-length": Buffer.byteLength(payload),
-          "memlin-client-protocol": String(COMPANION_PROTOCOL)
-        },
-        // Overall call budget; the connect phase gets its own tighter cap
-        // below via the socket timeout before the connection exists.
-        timeout: timeoutMs
-      },
-      (res) => {
-        const chunks = [];
-        res.on("data", (c) => chunks.push(c));
-        res.on("end", () => {
-          if (settled) return;
-          settled = true;
-          if (res.statusCode !== 200) return resolve(null);
-          try {
-            resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-          } catch {
-            resolve(null);
-          }
-        });
-        res.on("error", () => fail(false));
-      }
-    );
-    const connectTimer = setTimeout(() => {
-      req.destroy();
-      fail(true);
-    }, CONNECT_TIMEOUT_MS);
-    connectTimer.unref?.();
-    req.on("socket", (socket) => {
-      if (!socket.connecting) clearTimeout(connectTimer);
-      else socket.once("connect", () => clearTimeout(connectTimer));
-    });
-    req.once("close", () => clearTimeout(connectTimer));
-    req.on("timeout", () => {
-      req.destroy();
-      fail(false);
-    });
-    req.on("error", () => fail(true));
-    req.end(payload);
-  });
-}
-
-// packages/plugin-core/src/runtime-shared.ts
-async function closeHttpSockets() {
-  try {
-    const dispatcher = globalThis[/* @__PURE__ */ Symbol.for("undici.globalDispatcher.1")];
-    if (dispatcher && typeof dispatcher.close === "function") {
-      let timer;
-      await Promise.race([
-        dispatcher.close(),
-        new Promise((resolve) => {
-          timer = setTimeout(resolve, 250);
-          timer.unref?.();
-        })
-      ]).finally(() => {
-        if (timer !== void 0) clearTimeout(timer);
-      });
-    }
-  } catch {
-  }
-}
-
-// packages/plugin-core/src/cli/cli-runner.ts
-var WATCHDOG_MS = 2e3;
-var CliExit = class extends Error {
-  constructor(code) {
-    super(`CliExit(${code})`);
-    this.code = code;
-    this.name = "CliExit";
-  }
-  code;
-};
-function scheduleProcessExit(code) {
-  process.exitCode = code;
-  void closeHttpSockets();
-  setTimeout(() => process.exit(), WATCHDOG_MS).unref();
-}
-function runCliMain(main2, onError) {
-  main2().then(
-    (code) => scheduleProcessExit(typeof code === "number" ? code : 0),
-    (err) => {
-      if (err instanceof CliExit) {
-        scheduleProcessExit(err.code);
-        return;
-      }
-      let code;
-      try {
-        code = onError(err);
-      } catch (handlerErr) {
-        if (handlerErr instanceof CliExit) {
-          scheduleProcessExit(handlerErr.code);
-          return;
-        }
-        console.error("cli error handler failed:", handlerErr);
-        code = 1;
-      }
-      scheduleProcessExit(code);
-    }
-  );
-}
-
-// packages/plugin-core/src/file-upload.ts
-import { constants, promises as fs } from "node:fs";
-import path2 from "node:path";
-import os2 from "node:os";
-import { createHash, randomUUID } from "node:crypto";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
@@ -24550,14 +24374,196 @@ var evidenceSchema = external_exports.object({
   navigation: external_exports.enum(["tab", "conditional tab", "hidden tab"]).optional(),
   group: external_exports.string().max(480).optional(),
   confidence: external_exports.literal("candidate").optional(),
-  states: external_exports.array(external_exports.object({ id: external_exports.string().max(120), label: external_exports.string().max(240) })).max(120).optional()
+  /** The screen's own file when a navigator registers it: a path inside the
+   * repository, never absolute or climbing out of it. */
+  component: external_exports.string().max(600).regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\0]+$/).optional().catch(void 0),
+  states: external_exports.array(external_exports.object({ id: external_exports.string().max(120), label: external_exports.string().max(240) })).max(120).optional(),
+  /** What a signed-out visitor gets at the live address: the page itself, or
+   * a sign-in wall (a page that needs the person signed in). */
+  access: external_exports.enum(["public", "sign_in"]).optional().catch(void 0)
 });
 var coverageSchema = external_exports.object({
   filesRead: external_exports.number().int().nonnegative(),
   gaps: external_exports.array(external_exports.object({ path: external_exports.string().max(1e3), reason: external_exports.string().max(240) })).max(80)
 });
 
+// packages/plugin-core/src/companion-client.ts
+var COMPANION_PROTOCOL = 1;
+var NO_COMPANION_ENV = "MEMLIN_NO_DAEMON";
+var IS_COMPANION_ENV = "MEMLIN_DAEMON";
+var COMPANION_SOCKET_ENV = "MEMLIN_COMPANION_SOCKET";
+function companionSocketPath(env = process.env) {
+  const override = env[COMPANION_SOCKET_ENV];
+  if (override) return override;
+  if (process.platform === "win32") {
+    return `\\\\.\\pipe\\memlin-companion-${os.userInfo().username}`;
+  }
+  return path.join(os.homedir(), ".config", "memlin", "run", "companion.sock");
+}
+var CONNECT_TIMEOUT_MS = 150;
+var DEFAULT_CALL_TIMEOUT_MS = 1e3;
+var CALL_TIMEOUTS = {
+  "workspace.resolve": 2e3,
+  // Asked before every prompt and tool call and answered from one small
+  // settings file: a Companion too busy to say so is treated as a refusal.
+  "workspace.remote-reporting": 300,
+  "nativeDevices.status": 3e4,
+  "nativeDevices.list": 3e4,
+  "nativeDevices.pairStart": 3e4,
+  "nativeDevices.pairConfirm": 3e4,
+  "nativeDevices.trust": 3e4,
+  "nativeDevices.revoke": 3e4,
+  "nativeDevices.renew": 6e4,
+  "nativeDevices.keyOffer": 6e4,
+  "nativeDevices.keyOffers": 6e4,
+  "nativeDevices.keyAccept": 6e4,
+  "resolve.start": 750,
+  "resolve.reuse": 4500,
+  "resolve.reserve": 750,
+  "resolve.reserve-late": 750,
+  "resolve.commit": 750,
+  "resolve.release": 500,
+  "resolve.report": 500,
+  "sync.now": 5e3,
+  "login.start": 1e4,
+  // Local-store reads walk the materialized doc tree on disk.
+  "memory.search": 2e3,
+  "memory.read": 2e3
+};
+var socketDeadUntil = 0;
+var SOCKET_DEAD_TTL_MS = 5e3;
+function companionDisabled(env = process.env) {
+  const off = env[NO_COMPANION_ENV];
+  if (off === "1" || off === "true" || off === "yes") return true;
+  return env[IS_COMPANION_ENV] === "1";
+}
+async function companionRequest(method, body, opts = {}) {
+  const env = opts.env ?? process.env;
+  if (companionDisabled(env)) return null;
+  if (Date.now() < socketDeadUntil) return null;
+  const timeoutMs = opts.timeoutMs ?? CALL_TIMEOUTS[method] ?? DEFAULT_CALL_TIMEOUT_MS;
+  const payload = JSON.stringify(body ?? {});
+  return new Promise((resolve) => {
+    let settled = false;
+    const fail = (markDead) => {
+      if (settled) return;
+      settled = true;
+      if (markDead) socketDeadUntil = Date.now() + SOCKET_DEAD_TTL_MS;
+      resolve(null);
+    };
+    const req = http.request(
+      {
+        socketPath: companionSocketPath(env),
+        path: `/v1/${method}`,
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": Buffer.byteLength(payload),
+          "memlin-client-protocol": String(COMPANION_PROTOCOL)
+        },
+        // Overall call budget; the connect phase gets its own tighter cap
+        // below via the socket timeout before the connection exists.
+        timeout: timeoutMs
+      },
+      (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          if (settled) return;
+          settled = true;
+          if (res.statusCode !== 200) return resolve(null);
+          try {
+            resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+          } catch {
+            resolve(null);
+          }
+        });
+        res.on("error", () => fail(false));
+      }
+    );
+    const connectTimer = setTimeout(() => {
+      req.destroy();
+      fail(true);
+    }, CONNECT_TIMEOUT_MS);
+    connectTimer.unref?.();
+    req.on("socket", (socket) => {
+      if (!socket.connecting) clearTimeout(connectTimer);
+      else socket.once("connect", () => clearTimeout(connectTimer));
+    });
+    req.once("close", () => clearTimeout(connectTimer));
+    req.on("timeout", () => {
+      req.destroy();
+      fail(false);
+    });
+    req.on("error", () => fail(true));
+    req.end(payload);
+  });
+}
+
+// packages/plugin-core/src/runtime-shared.ts
+async function closeHttpSockets() {
+  try {
+    const dispatcher = globalThis[/* @__PURE__ */ Symbol.for("undici.globalDispatcher.1")];
+    if (dispatcher && typeof dispatcher.close === "function") {
+      let timer;
+      await Promise.race([
+        dispatcher.close(),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, 250);
+          timer.unref?.();
+        })
+      ]).finally(() => {
+        if (timer !== void 0) clearTimeout(timer);
+      });
+    }
+  } catch {
+  }
+}
+
+// packages/plugin-core/src/cli/cli-runner.ts
+var WATCHDOG_MS = 2e3;
+var CliExit = class extends Error {
+  constructor(code) {
+    super(`CliExit(${code})`);
+    this.code = code;
+    this.name = "CliExit";
+  }
+  code;
+};
+function scheduleProcessExit(code) {
+  process.exitCode = code;
+  void closeHttpSockets();
+  setTimeout(() => process.exit(), WATCHDOG_MS).unref();
+}
+function runCliMain(main2, onError) {
+  main2().then(
+    (code) => scheduleProcessExit(typeof code === "number" ? code : 0),
+    (err) => {
+      if (err instanceof CliExit) {
+        scheduleProcessExit(err.code);
+        return;
+      }
+      let code;
+      try {
+        code = onError(err);
+      } catch (handlerErr) {
+        if (handlerErr instanceof CliExit) {
+          scheduleProcessExit(handlerErr.code);
+          return;
+        }
+        console.error("cli error handler failed:", handlerErr);
+        code = 1;
+      }
+      scheduleProcessExit(code);
+    }
+  );
+}
+
 // packages/plugin-core/src/file-upload.ts
+import { constants, promises as fs } from "node:fs";
+import path2 from "node:path";
+import os2 from "node:os";
+import { createHash, randomUUID } from "node:crypto";
 var FileUploadRefusal = class extends Error {
   exitCode = 2;
 };
