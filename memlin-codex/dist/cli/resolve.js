@@ -27498,7 +27498,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.101";
+  cachedAgentVersion = "0.2.106";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -30423,7 +30423,8 @@ function compileBundle(result, parsedTask, agent, options2 = {}) {
     }
   }
   out.push(`# resolved_at: ${result.resolved_at}`);
-  out.push(`# audit_id: ${result.audit_id || "(audit-log write failed \u2014 bundle is still valid)"}`);
+  const auditStatus = options2.auditPending ? "(pending \u2014 supplied with full context)" : "(audit-log write failed \u2014 bundle is still valid)";
+  out.push(`# audit_id: ${result.audit_id || auditStatus}`);
   if (result.audit_id && !options2.compact) {
     out.push(`# replay with: memlin audit replay ${result.audit_id}`);
     out.push(`# explain with: memlin audit explain ${result.audit_id}`);

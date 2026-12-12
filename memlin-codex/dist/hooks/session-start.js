@@ -27251,7 +27251,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.101";
+  cachedAgentVersion = "0.2.106";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -28715,6 +28715,26 @@ init_workspace_binding();
 
 // packages/plugin-core/dist/hook-exit.js
 var HOOK_WATCHDOG_MS = 2e3;
+async function withHookDeadline(work, timeoutMs, parentSignal) {
+  const controller = new AbortController();
+  const signal = parentSignal ? AbortSignal.any([parentSignal, controller.signal]) : controller.signal;
+  signal.throwIfAborted();
+  let onAbort;
+  const timer = setTimeout(
+    () => controller.abort(new Error("Memlin hook work deadline exceeded")),
+    Math.max(1, timeoutMs)
+  );
+  try {
+    const cancelled = new Promise((_, reject) => {
+      onAbort = () => reject(signal.reason);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    return await Promise.race([work(signal), cancelled]);
+  } finally {
+    clearTimeout(timer);
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
+}
 function releaseStdin() {
   try {
     const stdin = process.stdin;
@@ -29411,27 +29431,35 @@ async function recordInstallHeartbeat(cwd, reason, opts = {}) {
   const host = opts.host ?? resolveHost().kind;
   const throttleMs = opts.throttleMs ?? DEFAULT_THROTTLE_MS;
   const file2 = statePath(cwd, host);
-  if (await recentlySent(file2, throttleMs)) return;
   try {
-    const ctx = await getApi({ cwd });
-    if (!ctx) return;
-    const resolved = await resolveProject(ctx.api, cwd, ctx.config.project_id);
-    if (!isWorkspaceActive({
-      resolvedProjectId: resolved.project_id,
-      workspaceBound: ctx.workspaceBound
-    })) {
-      return;
-    }
-    await ctx.api.getAccount({
-      accountId: effectiveAccountId({
-        configAccountId: ctx.config.account_id,
-        resolvedAccountId: resolved.account_id
-      }),
-      requestTimeoutMs: HEARTBEAT_REQUEST_TIMEOUT_MS,
-      maxRetries: 0
-    });
-    await fs11.writeFile(file2, JSON.stringify({ sent_at: Date.now(), reason, host }), "utf8");
-    log(`${host} activity recorded: ${reason}`);
+    await withHookDeadline(
+      async (signal) => {
+        if (await recentlySent(file2, throttleMs)) return;
+        signal.throwIfAborted();
+        const ctx = await getApi({ cwd, signal });
+        signal.throwIfAborted();
+        if (!ctx) return;
+        const resolved = await resolveProject(ctx.api, cwd, ctx.config.project_id);
+        if (!isWorkspaceActive({
+          resolvedProjectId: resolved.project_id,
+          workspaceBound: ctx.workspaceBound
+        })) {
+          return;
+        }
+        await ctx.api.getAccount({
+          accountId: effectiveAccountId({
+            configAccountId: ctx.config.account_id,
+            resolvedAccountId: resolved.account_id
+          }),
+          requestTimeoutMs: HEARTBEAT_REQUEST_TIMEOUT_MS,
+          maxRetries: 0
+        });
+        await fs11.writeFile(file2, JSON.stringify({ sent_at: Date.now(), reason, host }), "utf8");
+        log(`${host} activity recorded: ${reason}`);
+      },
+      HEARTBEAT_REQUEST_TIMEOUT_MS,
+      opts.signal
+    );
   } catch (err) {
     log(`${host} activity failed: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -29454,7 +29482,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version2 = "0.2.101";
+  const version2 = "0.2.106";
   return typeof version2 === "string" && VERSION.test(version2) ? version2 : null;
 }
 async function reportPluginRuntime(report) {
