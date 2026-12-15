@@ -3,8 +3,8 @@
   "artifact": "memlin-codex-plugin-tree",
   "repository": "memlin-ai/memlin-codex-plugin",
   "source_repository": "memlin-ai/memlin",
-  "source_commit": "e77d56c67a2a262f1ec7e895675b1a7f5ef851b2",
-  "plugin_version": "0.2.106",
+  "source_commit": "d3d3b1f549018c8bf600ba21b6fb2ffa06da74d5",
+  "plugin_version": "0.2.121",
   "plugin_directory": "memlin-codex",
   "manifest_path": "codex-plugin-tree.json",
   "entries": [
@@ -30,19 +30,19 @@
       "path": "memlin-codex/.codex-plugin/plugin.json",
       "mode": "100644",
       "size": 1313,
-      "sha256": "b0e2c69267d2a38af71a5041486f6c14193d0783a1ea0c8c5f86e7539dac0ebc"
+      "sha256": "fca979540e4585c548e6770f959596193f7d6a11fe8ea1f8d0f8cd89b23f6c80"
     },
     {
       "path": "memlin-codex/.mcp.json",
       "mode": "100644",
       "size": 603,
-      "sha256": "f4c5805740ea3dcad4d4be10571cc66250b24fa074e2d74a879bc6a1dcf58642"
+      "sha256": "f4073e1b4759b2d9fda8aa1644f82c600ecee2f34302fd307cea61992c607f13"
     },
     {
       "path": "memlin-codex/AGENTS.md",
       "mode": "100644",
-      "size": 2387,
-      "sha256": "1a19accaa71f8ed9e049c1b006b958891c797533a02bc684ccb5cda327f7c810"
+      "size": 2690,
+      "sha256": "a30e156dc39edbd5406a8fc8ab9f586daddddd2719d8c02a4209bde5ed795a98"
     },
     {
       "path": "memlin-codex/INSTALL.txt",
@@ -60,199 +60,199 @@
       "path": "memlin-codex/config.toml",
       "mode": "100644",
       "size": 1374,
-      "sha256": "705804143cecbfb0debf844f04f28c3fa5a5c8ab1eea6df21bd6c77b4175e1d2"
+      "sha256": "b06d7f5f5b84969e1356d31bd49bb185863687c31f0c514412491721f336d5fb"
     },
     {
       "path": "memlin-codex/dist/cli/actions-execute.js",
       "mode": "100755",
-      "size": 1129528,
-      "sha256": "03b83b0081bafd6351398d38fac41a67adf3991ceb33c93a4470137d1945994f"
+      "size": 804740,
+      "sha256": "dd02c09b3e7bad98ea34fc732e4223050d24b337e2b6002ac9d36f51bfcac73b"
     },
     {
       "path": "memlin-codex/dist/cli/actions-list.js",
       "mode": "100755",
-      "size": 1128570,
-      "sha256": "416a9e7a0684206a10f19e7612bb81726c4ac85e2757b52bfd21ea74ca305b26"
+      "size": 804011,
+      "sha256": "e2964e1815b8f9aac9b7d77f1ba8bfb4482bc3655050f9017cc8d5286af4515f"
     },
     {
       "path": "memlin-codex/dist/cli/add-project.js",
       "mode": "100755",
-      "size": 1142902,
-      "sha256": "64ca70207cc066185bda57f51c00d94a7e220a1c17251d27da7c8f5a1af187cd"
+      "size": 815272,
+      "sha256": "aa0e5b06e1b7edae4c7c0f6e6d9208afd851b56b92a873ddf35b175bf6f33621"
     },
     {
       "path": "memlin-codex/dist/cli/agent-image.js",
       "mode": "100644",
-      "size": 913491,
-      "sha256": "3706f3df62cc384b71c63d15935b97585eebf06f26082391fff6886c87952e57"
+      "size": 694320,
+      "sha256": "66319d976d8b5e6777e8338ef3f7265fb96a030d9049f6c4706ee141b4e82b6b"
     },
     {
       "path": "memlin-codex/dist/cli/agent.js",
       "mode": "100755",
-      "size": 926366,
-      "sha256": "af2d7dcc8219c485a2ea868b5c634ffd1b3086d353a5936258b77b94da5ef3b7"
+      "size": 704597,
+      "sha256": "d6cbe14a7994f9aefacfec25779f791d744c8bbc1e423cc4c24e41ece396ed42"
     },
     {
       "path": "memlin-codex/dist/cli/archive-plans.js",
       "mode": "100755",
-      "size": 7859,
-      "sha256": "036f874c61b665efa45f2dae1881153a66feeffd362a40f9e57a197aadeb33c8"
+      "size": 6364,
+      "sha256": "2b060cba149ef6bae6374ea5ef56105c7be02ae480c4c117c4cefc53b25a0669"
     },
     {
       "path": "memlin-codex/dist/cli/args.js",
       "mode": "100644",
-      "size": 1725,
-      "sha256": "7ff522374c45713a5663cf3de851d062400a2563a4dee0c74d7b5fd25fe718d0"
+      "size": 1108,
+      "sha256": "a767c33c94a4b006d93001ac591d0be7b7875f5e822b88a7efccb06d17d49372"
     },
     {
       "path": "memlin-codex/dist/cli/ask.js",
       "mode": "100755",
-      "size": 1135720,
-      "sha256": "1e415ea0bce9b01245a0a0aee2f2a2d02e4e1d24550ad34bb62dd5622af6d3d1"
+      "size": 809604,
+      "sha256": "e661ffd596579d0d678b0b4e394df60d2ec5e51778bc900ee12353cb5e41d8d1"
     },
     {
       "path": "memlin-codex/dist/cli/attach-path.js",
       "mode": "100755",
-      "size": 1132554,
-      "sha256": "6b817ad63b14a11478201da265ce4318e8b624903035f02fcc5e6c23c496b944"
+      "size": 807163,
+      "sha256": "69710ad7a23e65f776982ca11ad298fb76ffb2f0882e9d72bba47eb1d4cc2755"
     },
     {
       "path": "memlin-codex/dist/cli/audit-explain.js",
       "mode": "100755",
-      "size": 1138560,
-      "sha256": "9e54aec5f611b640223919eff6823ba789f4c2ab23a69e05b0b9435e73db51b8"
+      "size": 812810,
+      "sha256": "8685eed9bfbdc5af12b0e3b33d59fcf3e3f2827012663c05c95a458cf37ce64e"
     },
     {
       "path": "memlin-codex/dist/cli/audit-replay.js",
       "mode": "100755",
-      "size": 1137573,
-      "sha256": "d728526eeb55381c400eeb78ad1d7cfaca3f128ec2ee38113716bdc10642163c"
+      "size": 811811,
+      "sha256": "087d64b81e5209b2ad8fcdf5f85417eb263ef615ac85c273d6e262a926e4056b"
     },
     {
       "path": "memlin-codex/dist/cli/bind-plans.js",
       "mode": "100755",
-      "size": 1147129,
-      "sha256": "c84faed55dcecd1e4ddc37d574433b2b7deaef21a40e5dafe4090d9101a9de69"
+      "size": 819672,
+      "sha256": "bef37d5ee9ef5dac7d174d775c213fd4741a1e1fada676f0a4cfb5281458c8e2"
     },
     {
       "path": "memlin-codex/dist/cli/cli-runner.js",
       "mode": "100644",
-      "size": 1983,
-      "sha256": "c8c6fedccf0416eb3323a07844ac6433313087566ff7f59dbb0739db621eab5d"
+      "size": 1451,
+      "sha256": "86e05d28ee1325cd814345b79e4f7f0a8f3486b48cfec0fddd8b54cad1122dc3"
     },
     {
       "path": "memlin-codex/dist/cli/command-guide.js",
       "mode": "100644",
-      "size": 912721,
-      "sha256": "3a4a678a95897d27946bba9a52b0e908306d8da0fe25294400a7ccabbc976ba0"
+      "size": 695613,
+      "sha256": "5867d4f03c5cef05ac5bcc4138dbbc37192a11820fdd204488dcce0014c9ca85"
     },
     {
       "path": "memlin-codex/dist/cli/compile-bundle.js",
       "mode": "100644",
-      "size": 947706,
-      "sha256": "6061175415167995e84d5b448e39ae0c77236c04f42321061bc8bbffbb9b16fa"
+      "size": 743536,
+      "sha256": "25f70365bcce26756550fbdd03247792fbe79bc20648bf05c26374b9e28beff2"
     },
     {
       "path": "memlin-codex/dist/cli/decide-args.js",
       "mode": "100644",
-      "size": 2262,
-      "sha256": "4403dfee7bf6367d1a38fda0a5148def67ee18e3156514f818475df6d9ae0c5c"
+      "size": 1857,
+      "sha256": "d0330cf0c634291215954e968e2b33c19c2685533a7c7c255670bddb4beb921e"
     },
     {
       "path": "memlin-codex/dist/cli/decide.js",
       "mode": "100755",
-      "size": 1128872,
-      "sha256": "900eefe716e5bb6b600222a365b35b4a59a7da6125616dc2766ed76bdc3898be"
+      "size": 804332,
+      "sha256": "0003667b19e941b535207afb1d6c92681c1a701ae4be76cc7be868b0bf8359bc"
     },
     {
       "path": "memlin-codex/dist/cli/decisions-view.js",
       "mode": "100644",
-      "size": 905755,
-      "sha256": "98f80b239bcf226a78029ddb4f226fc082e72e364476995e31b65117a3ff38de"
+      "size": 688276,
+      "sha256": "897a659168136066e78e224887f447ff13d37cfa37e2ba6a7be09a4efaf34745"
     },
     {
       "path": "memlin-codex/dist/cli/decisions.js",
       "mode": "100755",
-      "size": 1137802,
-      "sha256": "78d49153a44e91b89f0cdd5967a3da8e49fe33e12d80ecb8542f08881cb9212d"
+      "size": 811047,
+      "sha256": "9e7a5e0c363e777886d7308452617073284b1b94616e978ce668e9c15a7df4ec"
     },
     {
       "path": "memlin-codex/dist/cli/diff.js",
       "mode": "100755",
-      "size": 1132041,
-      "sha256": "80431ea76914c0f0309f14394b60aa0587403e7c2ca9458bd1a9a17806e3c622"
+      "size": 806790,
+      "sha256": "af7d5aacc93a86e397e441f61a01eb6b081cd1c25f92201e4f6c88f6c8265b48"
     },
     {
       "path": "memlin-codex/dist/cli/doctor.js",
       "mode": "100755",
-      "size": 1147195,
-      "sha256": "41bcb3347e1ca791ccb99bd7a1ad541edc2f751947d6863a160dc8cdcfafe9a6"
+      "size": 818797,
+      "sha256": "1a4bac54efb867212a87099f60d5737fe6c581aac767e09383cba24ae722fa96"
     },
     {
       "path": "memlin-codex/dist/cli/download.js",
       "mode": "100755",
-      "size": 1147077,
-      "sha256": "e04472ea35ecf90f034fb8700126e17ad7201674458462217b9a5dfbb7abb8dd"
+      "size": 818894,
+      "sha256": "4e6aa94fae8d7726958a589d61338c1754c7d0fff43d41c3d629bdca6c85f617"
     },
     {
       "path": "memlin-codex/dist/cli/features-command.js",
       "mode": "100644",
-      "size": 931009,
-      "sha256": "0f67addfc834eb2cc2053c75cd30f40e0e843d674d3c554778b97fed99b8a797"
+      "size": 708527,
+      "sha256": "abad2bf18cd83e60ef5938e245ae6e8d4f0906ddbe2eeaf3ee1bc9be97241966"
     },
     {
       "path": "memlin-codex/dist/cli/features.js",
       "mode": "100755",
-      "size": 1169500,
-      "sha256": "64e7a1a1a0f8e377e3f02218846ffdcf86c096ed31b2615852a8d5c1bf55e10d"
+      "size": 836298,
+      "sha256": "0294d53f8823e1f8c752def4705f6c9d2e6403ae80eaeefe991b1e526819294c"
     },
     {
       "path": "memlin-codex/dist/cli/handoffs.js",
       "mode": "100755",
-      "size": 1131351,
-      "sha256": "c7e2b9d2c2740c4ef912142f4aa676b58e44af8bb4f42cb8a12abf028f8add38"
+      "size": 806158,
+      "sha256": "788fb754be1ad9e30a3ac2915fc2db2ce01c62be36eed4eb25a4218110e1cc0e"
     },
     {
       "path": "memlin-codex/dist/cli/inbox-feature-args.js",
       "mode": "100644",
-      "size": 1115,
-      "sha256": "6e4aa44ec80890e72fcf47cc1dee56693d84fe8a10db4f9f2055ef86c4a3381e"
+      "size": 899,
+      "sha256": "87f735a5ed226fe756b08e960e41920819749cba5387f2ffb9b911db6b85d598"
     },
     {
       "path": "memlin-codex/dist/cli/inbox.js",
       "mode": "100755",
-      "size": 1134163,
-      "sha256": "a93b1670aef9f9a1a30a0cd70a2e2c0b99d5420b9662bae6eeadf15fd616eb28"
+      "size": 808266,
+      "sha256": "6532000d4449b36d5d575d0acd5fc78ec2f2ac47cbf331439d55c6f172ae0d8a"
     },
     {
       "path": "memlin-codex/dist/cli/ingest-native-memory.js",
       "mode": "100755",
-      "size": 1138530,
-      "sha256": "ce2fee75d9a7644747f696382b58cc6aaa2a60c9f5d3686447803608df5b550c"
+      "size": 811967,
+      "sha256": "0defcfa40e822eddb6fe4fddfc95b28b331122930a9ad04d1aa2324c01f5ef6c"
     },
     {
       "path": "memlin-codex/dist/cli/init.js",
       "mode": "100755",
-      "size": 1020092,
-      "sha256": "2299309b35e6e9c2d54567ddd54fff1e351a923d8ba4f6941e85ba1a8e8bb502"
+      "size": 729130,
+      "sha256": "089c820aae927fa0b74befec4a996a0dc7e95a82b2895004bdf63c024eeb2a3a"
     },
     {
       "path": "memlin-codex/dist/cli/light-worker.js",
       "mode": "100644",
-      "size": 1620876,
-      "sha256": "3739bac62dc5fa52a20b8b0a56435dc18a4ba757d8895faed49a6bd561f9b6c4"
+      "size": 1246667,
+      "sha256": "ff5d98b7505b8af98d1c9eed764e63ead464e8fc9edca7217c152508badff98d"
     },
     {
       "path": "memlin-codex/dist/cli/link.js",
       "mode": "100755",
-      "size": 1129454,
-      "sha256": "950c0d853e3314379f263e5a6e3fa40d0a5e7c57a7c5c37139177fd502099ed5"
+      "size": 804872,
+      "sha256": "31e54ab07c003ec245ff145f561ff536b2c53ef0113f75f2fc4611e5b2316424"
     },
     {
       "path": "memlin-codex/dist/cli/login.js",
       "mode": "100755",
-      "size": 1152808,
-      "sha256": "de2c50c0cca33b57ef60fa9d617e2ac85e83d40ede5e41675514fe60f71dbdcf"
+      "size": 824300,
+      "sha256": "5587977366d865b780d6a1c0253bb63d6b2860d37c724eca4c6cd1b5e78e92b2"
     },
     {
       "path": "memlin-codex/dist/cli/main.js",
@@ -263,170 +263,170 @@
     {
       "path": "memlin-codex/dist/cli/manage-memory.js",
       "mode": "100755",
-      "size": 1160694,
-      "sha256": "d783387d72aa24d9cd2d12118bbedc334ecd433b61c145e89e25f50a1d73c05d"
+      "size": 830173,
+      "sha256": "1dbd5c5bd06e29a044cf26db9ce762ee5394f0fe5938f16df014cbb30828b769"
     },
     {
       "path": "memlin-codex/dist/cli/managed-memory.js",
       "mode": "100755",
-      "size": 1161309,
-      "sha256": "2b8b82aec1f0e3daa68679215c1358726f294d09df3ddf86f201885e40a351ae"
+      "size": 830665,
+      "sha256": "55dbb984930ec2579e5b0a2f8f600c11c56a98ff371996405569d2f1414efa5e"
     },
     {
       "path": "memlin-codex/dist/cli/mcp-proxy.js",
       "mode": "100644",
-      "size": 1200496,
-      "sha256": "e210c69f3832015dafb914dc4ad12275f662af061b892ed88ff27563d31af987"
+      "size": 818737,
+      "sha256": "25210587f445149c5b65bb5810652c4946bda9bb5bba6eba16aa6f0d386d9195"
     },
     {
       "path": "memlin-codex/dist/cli/pin.js",
       "mode": "100755",
-      "size": 1125568,
-      "sha256": "6ce5a0f410c477a741b495524a73b41556e4a4daa0d4300cab7ac08a92bb36c4"
+      "size": 802020,
+      "sha256": "46fda8f78fa4cd6720bfe95b629f88d592b4e22a7273501d29ec76caba8e76f7"
     },
     {
       "path": "memlin-codex/dist/cli/private.js",
       "mode": "100755",
-      "size": 1130963,
-      "sha256": "1d8c2c29693a14b84edb3169153ab6bc7bd2f4f59c786750cf32b8fbb98a8627"
+      "size": 807732,
+      "sha256": "cc42d9ac53894b4807fc50e1167f53ff66aa44c05448a0143f80edda01f73c08"
     },
     {
       "path": "memlin-codex/dist/cli/prompt-ci.js",
       "mode": "100755",
-      "size": 1134023,
-      "sha256": "a36b13aeaafb6efdabc04749eaf1c131265564e9b023f10f885a196e759fcd89"
+      "size": 808463,
+      "sha256": "be8746cde593ec03604f08076a9d79502e36fb2330786c494a259197f9da9c31"
     },
     {
       "path": "memlin-codex/dist/cli/pull-plans.js",
       "mode": "100755",
-      "size": 1139676,
-      "sha256": "9fe93e367c36732a7e143e15662603c0e6c080e520318ad8d5d3b8f62dcfefab"
+      "size": 816728,
+      "sha256": "45807d55ec979d1aef6b2500bf11a7d5396ef503c6306c50929bb32fb6703f67"
     },
     {
       "path": "memlin-codex/dist/cli/pull.js",
       "mode": "100755",
-      "size": 1159805,
-      "sha256": "e054736325f33b4092f896faae71621523547c4fc6a0616b3fa66a2cb563d66c"
+      "size": 830370,
+      "sha256": "2b914b74e7153714e9f2b08ba457071f9ec10365c3884937565eb0c61beb7a28"
     },
     {
       "path": "memlin-codex/dist/cli/push-plan.js",
       "mode": "100755",
-      "size": 1141143,
-      "sha256": "df2fd96b64a88b8f93c81240a92654d4e88b89bf3476569edb4d59d9aa945b09"
+      "size": 813970,
+      "sha256": "3f5e83df33b58764bc2f34c4fbdba931294c412a243d659196c1d3168235e5f8"
     },
     {
       "path": "memlin-codex/dist/cli/push.js",
       "mode": "100755",
-      "size": 1148969,
-      "sha256": "a66bd23ec644629893793f2ea5212f7702be9c178fb4aae80c9b4b521d37719c"
+      "size": 821278,
+      "sha256": "3ca21ddc9b6bcc59c5b59d1174a738eb2df1821daf3ee312d9051b4912f70191"
     },
     {
       "path": "memlin-codex/dist/cli/read-only.js",
       "mode": "100755",
-      "size": 1140191,
-      "sha256": "c8f6e3889ed40d91d6ffac727c9c236742bb461e1cced07075ee2291358742b4"
+      "size": 810990,
+      "sha256": "280e6f72c671636b52ac36ade5120d329a682cf43b9008d330d5e5ac6f9d44cc"
     },
     {
       "path": "memlin-codex/dist/cli/remember.js",
       "mode": "100755",
-      "size": 1139726,
-      "sha256": "c0ba1de4c7d639ef256e8754fd7375957c34a9ef11cc653daeb062a1a8d12bba"
+      "size": 812837,
+      "sha256": "a441f5638b9915e78712e99d3c4d00098d7ed5e5a605628886ae49901d743c45"
     },
     {
       "path": "memlin-codex/dist/cli/resolve-args.js",
       "mode": "100644",
-      "size": 898003,
-      "sha256": "547145fc737df13544778242f24ac0309916ea2f8a144a3308e97d0d922dc2f0"
+      "size": 681879,
+      "sha256": "09648754f9bd581ae13a2d250e570d48511cdfa17f03a3dd5e739606942fafc4"
     },
     {
       "path": "memlin-codex/dist/cli/resolve.js",
       "mode": "100755",
-      "size": 1208686,
-      "sha256": "dd5d3154ff7cc4293b389d201781f985ad50cee0e1f212d1220df0409e6158bb"
+      "size": 1101314,
+      "sha256": "e73876f7727d1e692cb25b77ed4e06c5aaab543d07486a86d2dc7e89e94e403a"
     },
     {
       "path": "memlin-codex/dist/cli/revert.js",
       "mode": "100755",
-      "size": 1126976,
-      "sha256": "ac2d3eca9f59752af27832584d969e554cca801c62a4bd96538ba718d5ebd276"
+      "size": 803159,
+      "sha256": "01876145397bbb3059542af4d4c3541e90eba6835ac40e9a93c713bb0315bddf"
     },
     {
       "path": "memlin-codex/dist/cli/role.js",
       "mode": "100755",
-      "size": 1131080,
-      "sha256": "afe2f40e3e133154fda82a782f8207668fd73f4ad330a2d5cb01aa403a234960"
+      "size": 806402,
+      "sha256": "09f01a44a522146cab99c6bc2af8a9162b48e0ba73662c02311d1fec9cea215a"
     },
     {
       "path": "memlin-codex/dist/cli/scan.js",
       "mode": "100755",
-      "size": 16336027,
-      "sha256": "d1afe494197538017e9ddc70c661920d9ccb1733d2467765325ab6c5d97affc4"
+      "size": 12086869,
+      "sha256": "aeb780dc0989dd8d695992d291c5e7e69059042a3808b2d0052eb9fb51505382"
     },
     {
       "path": "memlin-codex/dist/cli/scribe.js",
       "mode": "100755",
-      "size": 1132904,
-      "sha256": "ac8ae4a44952fc887e19410d881602584e0c07c58df2694e9d09023718825a3f"
+      "size": 814840,
+      "sha256": "576e51243228a6cc5f4c21d335b764a7750b9d78e04b69b301cff9010576a1ed"
     },
     {
       "path": "memlin-codex/dist/cli/status.js",
       "mode": "100755",
-      "size": 1147695,
-      "sha256": "f8c33a19c72966bb52e8985e74d4312f0ba0c006121dd9377af3dfa4c804b142"
+      "size": 820786,
+      "sha256": "3df067b0395384b66b99810f3e7a15a7c48ecb947cb4f933ad4381263ccda650"
     },
     {
       "path": "memlin-codex/dist/cli/sync.js",
       "mode": "100755",
-      "size": 1175338,
-      "sha256": "9aff105ff648dc95668c5bf75afa564a2c56a2b2ca9868014b4d001cc7e4c03c"
+      "size": 842749,
+      "sha256": "b16a95aae41f54477b5eb43c081e4f5c915b2f10e782749e364b4aadd26bf9fa"
     },
     {
       "path": "memlin-codex/dist/cli/upload.js",
       "mode": "100755",
-      "size": 1160467,
-      "sha256": "1a2b520710ade47edd91add21227ae5cf302002a6270a987c1f93227ee819741"
+      "size": 828864,
+      "sha256": "09a01e5f124af894eb5c30d2acf9a9a0928b516c749594e49e8313fc64aa4472"
     },
     {
       "path": "memlin-codex/dist/cli/verify.js",
       "mode": "100755",
-      "size": 1127073,
-      "sha256": "3864a2968c5cb140940c86dff6eabcf8527376c41fcad3d1cba6cbbf0b640e5b"
+      "size": 803269,
+      "sha256": "17ac7757c283e5689bcf64be7f18548a0b23dbb648c9d14894c2c5aed0cb9bd5"
     },
     {
       "path": "memlin-codex/dist/hooks/post-tool-use.js",
       "mode": "100755",
-      "size": 1174412,
-      "sha256": "fc87fa307ac3bd68012f50ebb6192fff44088a026f03f2d2a1fcc22aad0554a9"
+      "size": 1181500,
+      "sha256": "fb0c8a8141a6479bd7a6314a72dd44371dc50a29a65032274fcf2175a3697cef"
     },
     {
       "path": "memlin-codex/dist/hooks/pre-tool-use.js",
       "mode": "100755",
-      "size": 1220990,
-      "sha256": "6d518b458969014ec7e86ca84e2d6527280cc5f7ce6e8ee88ff14d4cc087563e"
+      "size": 1235606,
+      "sha256": "5bc8c91ddc47b33cff40d2b1832641321b3a8ded9597647576e2e46a7d39d318"
     },
     {
       "path": "memlin-codex/dist/hooks/session-start.js",
       "mode": "100755",
-      "size": 1158892,
-      "sha256": "aabed5ac4cfc92f9e7dea21c98a7f144a919254a4cc3c0506fb68d4d188b58e0"
+      "size": 1168846,
+      "sha256": "8b9bd28e6d45b846541b4dcaeaaed1e420981ba4026b822a2c017992c6b7b41d"
     },
     {
       "path": "memlin-codex/dist/hooks/stop.js",
       "mode": "100755",
-      "size": 1445210,
-      "sha256": "c635e5c8e2bd4dcf631b5dda6258adc41cf7a3a744f54579581caa34a1bd0414"
+      "size": 1533418,
+      "sha256": "c3d2412f598e37c03aacf1761b589f9d145ddd6a3d0c9121167186315e41e891"
     },
     {
       "path": "memlin-codex/dist/hooks/user-prompt-submit.js",
       "mode": "100755",
-      "size": 1195163,
-      "sha256": "612efeb2cc16cb4089aa6a0cddd0bf748bb8bad5d433f2c2d1c2a5add538283c"
+      "size": 1437756,
+      "sha256": "c30daa7dbd5a7ae610cb11b8b7821bd935704157620974b0658d9ea3d3e1127a"
     },
     {
       "path": "memlin-codex/dist/mcp-server.js",
       "mode": "100755",
-      "size": 5440839,
-      "sha256": "9677382b131a121a6b72377e1c48e461bf2d8da9fd14f05f97fb144931052f4c"
+      "size": 5478355,
+      "sha256": "a3da1b737fbf0e6b4e9744edae0440dde40cedf9932ec0c22f677a7d2a7860f4"
     },
     {
       "path": "memlin-codex/dist/wasm/tree-sitter-c_sharp.wasm",
@@ -456,14 +456,14 @@
       "path": "memlin-codex/package.json",
       "mode": "100644",
       "size": 107,
-      "sha256": "dd908ce43139545fa0d4ce4e17ef96bb7b08981027b37263c828db61bd2eaec1"
+      "sha256": "86f89354e865122c04ea1ed212a29ca619bdb359a2f71df9cf9e6cba51635c1f"
     },
     {
       "path": "memlin-codex/skills/memlin/SKILL.md",
       "mode": "100644",
-      "size": 12900,
-      "sha256": "c66f3259c2b83d771750e6324d9ac75afeb1ed5b6dc985d624ff03cc91947442"
+      "size": 13271,
+      "sha256": "e8ea4151b162c1f34de86d31bdae71bc9c74b9c64527a1d5d503a35f0aa01765"
     }
   ],
-  "tree_digest": "19bd5c49877a8d8c792be57df1320f0b7e1481f593fe1726f839be40852aad16"
+  "tree_digest": "700054299167005acdce6c9859631fea0a7f6f7855b240b1a71d698286d20ff6"
 }

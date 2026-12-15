@@ -39,4 +39,9 @@ training data when they conflict), honor approved goals and required/pinned
 decisions as constraints, use other decisions as cited project context,
 validate against schemas, and cite sources by path + version.
 
+For missing objectives, corrections or evidence, use `memlin_search_memory`
+per topic in the active project and `memlin_get_document` for relevant hits.
+Use only this session’s confirmed task after compaction. Report denied or
+unavailable reads as unverified. Empty results apply only to that query.
+
 <!-- memlin:end -->
