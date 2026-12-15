@@ -4228,7 +4228,7 @@ function featureLabel(projectKind, nounOverride) {
   if (nounOverride === "workstream") return FEATURE_LABELS.general;
   return projectKind === "general" ? FEATURE_LABELS.general : FEATURE_LABELS.code;
 }
-var DOCUMENT_KINDS, DOCUMENT_SCOPES, DOCUMENT_STATUSES, FEATURE_LABELS, MEMORY_TYPES, MEMBER_ROLES, ACCOUNT_TIERS, FREE_TIER_METERS, METERED_EVENT_TYPES;
+var DOCUMENT_KINDS, DOCUMENT_SCOPES, DOCUMENT_STATUSES, FEATURE_LABELS, MEMORY_TYPES, OWNER_CORRECTIONS_MAX_CHARS, DOCUMENT_CUSTOM_MAX_CHARS, MEMBER_ROLES, ACCOUNT_TIERS, FREE_TIER_METERS, METERED_EVENT_TYPES;
 var init_constants = __esm({
   "packages/shared/dist/constants.js"() {
     "use strict";
@@ -4285,6 +4285,8 @@ var init_constants = __esm({
       "episodic",
       "working"
     ];
+    OWNER_CORRECTIONS_MAX_CHARS = 1200;
+    DOCUMENT_CUSTOM_MAX_CHARS = 8 * 1024;
     MEMBER_ROLES = ["owner", "admin", "member", "viewer"];
     ACCOUNT_TIERS = ["free", "starter", "pro", "team", "enterprise"];
     FREE_TIER_METERS = [
@@ -8447,12 +8449,16 @@ var init_research_sources = __esm({
 var init_current_work = __esm({
   "packages/shared/dist/current-work.js"() {
     "use strict";
+    init_constants();
   }
 });
 
 // packages/shared/dist/conversation-context.js
 function isStatusRequest(task) {
   return STATUS_REQUEST.test(task);
+}
+function isSessionCancellation(task) {
+  return /^(?:stop(?: this task)?|cancel (?:it|this task))[.!]*$/i.test(task.trim());
 }
 function isReferenceOnlyTurn(task) {
   return REFERENCE_ONLY_TURN_PATTERNS.some((pattern) => pattern.test(task.trim()));
@@ -8462,8 +8468,9 @@ var init_conversation_context = __esm({
   "packages/shared/dist/conversation-context.js"() {
     "use strict";
     init_goal_criteria();
+    init_constants();
     init_current_work();
-    STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|where (?:are we|did we leave off)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
+    STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|what else is (?:left|remaining)|where (?:are we|did we leave off|does (?:this|it) stand)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
     REFERENCE_ONLY_TURN_PATTERNS = [
       /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:please\s+)?(continue|keep going|go on|go ahead|proceed|try again|one more time|tell me more)(?:\s+please)?\s*[?.!]*$/i,
@@ -8471,15 +8478,23 @@ var init_conversation_context = __esm({
       /^\s*(explain|show me|expand|elaborate)\s+(that|this|it|more)\s*[?.!]*$/i,
       /^\s*(why|how|how so|where|when|which one|show me|more|and the tests)\s*[?.!]*$/i,
       STATUS_REQUEST,
+      /^\s*continue with (?:that|this|the same) (?:fix|task|work)\s*[?.!]*$/i,
+      /^\s*(?:(?:yes|ok|okay|sure)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:go ahead and )?(?:continue|proceed|keep going|go on)(?:\s+(?:with|on)\s+(?:it|that|this|them|the same)(?:\s+(?:fix|task|work))?)?(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(the (first|second|third|last|other) one|option\s+(one|two|three|[1-3]))\s*[?.!]*$/i
     ];
   }
 });
 
 // packages/shared/dist/session-context.js
+function renderOwnerCorrections(quotes) {
+  return quotes.map((quote) => "> " + quote.replace(/^#/gm, "\\#").replace(/\n/g, "\n> ")).join("\n");
+}
+function sessionCorrectionsFit(quotes) {
+  return quotes.length <= MAX_CORRECTION_SOURCES && renderOwnerCorrections(quotes).length <= OWNER_CORRECTIONS_MAX_CHARS;
+}
 function explicitSessionCancellation(ownerMessage, previous) {
   const quote = ownerMessage.trim();
-  if (!/^(?:stop(?: this task)?|cancel (?:it|this task))[.!]*$/i.test(quote)) return null;
+  if (!isSessionCancellation(quote)) return null;
   return {
     action: "clear",
     quote,
@@ -8488,11 +8503,13 @@ function explicitSessionCancellation(ownerMessage, previous) {
     processed_pending: previous?.pending_messages.length ?? 0
   };
 }
-var SourceHash, QuoteSource, Correction, PENDING_OWNER_TEXT_MAX, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema;
+var SourceHash, QuoteSource, Correction, PENDING_OWNER_TEXT_MAX, MAX_CORRECTION_SOURCES, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema;
 var init_session_context = __esm({
   "packages/shared/dist/session-context.js"() {
     "use strict";
     init_zod();
+    init_constants();
+    init_redact();
     init_conversation_context();
     SourceHash = external_exports.string().regex(/^[a-f0-9]{64}$/);
     QuoteSource = external_exports.union([external_exports.literal("current"), external_exports.number().int().min(0).max(2)]);
@@ -8503,19 +8520,20 @@ var init_session_context = __esm({
       "short correction must be a substantive constraint"
     );
     PENDING_OWNER_TEXT_MAX = 1200;
+    MAX_CORRECTION_SOURCES = 24;
     SessionContextSchema = external_exports.object({
       format: external_exports.literal(1),
       objective: external_exports.string().min(12).max(600).nullable(),
       objective_source: SourceHash.nullable(),
-      corrections: external_exports.array(Correction).max(4),
-      correction_sources: external_exports.array(SourceHash).max(4),
+      corrections: external_exports.array(Correction).max(MAX_CORRECTION_SOURCES),
+      correction_sources: external_exports.array(SourceHash).max(MAX_CORRECTION_SOURCES),
       last_message: SourceHash,
       uncertain: external_exports.boolean(),
       pending_messages: external_exports.array(external_exports.string().min(1).max(1e3)).max(3).default([]),
       pending_sources: external_exports.array(SourceHash).max(3).default([]),
       pending_overflow: external_exports.boolean().default(false)
     }).strict().refine(
-      (s) => s.objective === null === (s.objective_source === null) && s.corrections.length === s.correction_sources.length && s.pending_messages.length === s.pending_sources.length && s.pending_messages.reduce((sum, message) => sum + message.length, 0) <= PENDING_OWNER_TEXT_MAX && (s.uncertain || !s.pending_messages.length && !s.pending_overflow),
+      (s) => s.objective === null === (s.objective_source === null) && s.corrections.length === s.correction_sources.length && (s.corrections.length <= 4 || sessionCorrectionsFit(s.corrections)) && s.pending_messages.length === s.pending_sources.length && s.pending_messages.reduce((sum, message) => sum + message.length, 0) <= PENDING_OWNER_TEXT_MAX && (s.uncertain || !s.pending_messages.length && !s.pending_overflow),
       "capture source mismatch"
     );
     SESSION_CAPTURE_MESSAGE_MAX_CHARS = 32e3;
@@ -26356,6 +26374,7 @@ import http from "node:http";
 import crypto2 from "node:crypto";
 import os2 from "node:os";
 import path3 from "node:path";
+import { isDeepStrictEqual } from "node:util";
 function companionSocketPath(env = process.env) {
   const override = env[COMPANION_SOCKET_ENV];
   if (override) return override;
@@ -26382,6 +26401,10 @@ function companionDisabled(env = process.env) {
 async function companionRequest(method, body, opts = {}) {
   const env = opts.env ?? process.env;
   if (companionDisabled(env)) return null;
+  if (method === "memory.search" || method === "memory.read") return null;
+  const scopedRead = method === "memory.search-scoped" || method === "memory.read-scoped";
+  const scope = scopedRead ? body?.scope : null;
+  if (scopedRead && !scope) return null;
   if (Date.now() < socketDeadUntil) return null;
   const timeoutMs = opts.timeoutMs ?? CALL_TIMEOUTS[method] ?? DEFAULT_CALL_TIMEOUT_MS;
   const payload = JSON.stringify(body ?? {});
@@ -26415,7 +26438,9 @@ async function companionRequest(method, body, opts = {}) {
           settled = true;
           if (res.statusCode !== 200) return resolve(null);
           try {
-            resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+            const result = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+            if (scopedRead && !isDeepStrictEqual(scope, result?.scope)) return resolve(null);
+            resolve(result);
           } catch {
             resolve(null);
           }
@@ -26464,10 +26489,10 @@ async function companionSyncNow(req) {
   return companionRequest("sync.now", req);
 }
 async function companionSearchLocal(req) {
-  return companionRequest("memory.search", req);
+  return companionRequest("memory.search-scoped", req);
 }
 async function companionReadLocal(req) {
-  return companionRequest("memory.read", req);
+  return companionRequest("memory.read-scoped", req);
 }
 async function companionResolveStart(req, opts = {}) {
   const task = resolveQueryText(req.task, COMPANION_RESOLVE_TASK_MAX_CHARS);
@@ -26569,7 +26594,9 @@ var init_companion_client = __esm({
       "login.start": 1e4,
       // Local-store reads walk the materialized doc tree on disk.
       "memory.search": 2e3,
-      "memory.read": 2e3
+      "memory.read": 2e3,
+      "memory.search-scoped": 3500,
+      "memory.read-scoped": 3500
     };
     socketDeadUntil = 0;
     SOCKET_DEAD_TTL_MS = 5e3;
@@ -27716,10 +27743,11 @@ async function raiseFloor(state, sessionId, transcriptPath, now) {
       handle = await fs6.open(transcriptPath, fsConstants2.O_RDONLY | fsConstants2.O_NOFOLLOW);
       const stat = await handle.stat();
       if (!stat.isFile()) throw new Error("Not a transcript file");
-      const prefix = await fingerprintPrefix(handle, stat.size);
+      const bytes = isCursorTranscriptPath(transcriptPath) ? await cursorPrefixSize(handle, stat.size) : stat.size;
+      const prefix = await fingerprintPrefix(handle, bytes);
       if (!await unchangedTranscript(handle, transcriptPath, stat))
         throw new Error("Transcript changed while marking private boundary");
-      floor = { ...prefix, bytes: stat.size, at: now };
+      floor = { ...prefix, bytes, at: now };
     } catch {
     } finally {
       await handle?.close().catch(() => {
@@ -27743,7 +27771,7 @@ async function unchangedTranscript(handle, transcriptPath, before) {
 }
 var HASH_CHUNK_BYTES = 1024 * 1024;
 async function fingerprintPrefix(handle, bytes) {
-  const hash2 = createHash3("sha256");
+  const hash3 = createHash3("sha256");
   const decoder = new StringDecoder("utf8");
   const buffer = Buffer.alloc(Math.min(bytes, HASH_CHUNK_BYTES));
   let offset2 = 0;
@@ -27757,16 +27785,33 @@ async function fingerprintPrefix(handle, bytes) {
     );
     if (!bytesRead) throw new Error("Transcript prefix changed while reading");
     const chunk = buffer.subarray(0, bytesRead);
-    hash2.update(chunk);
+    hash3.update(chunk);
     chars += decoder.write(chunk).length;
     offset2 += bytesRead;
   }
   chars += decoder.end().length;
-  return { chars, sha256: hash2.digest("hex") };
+  return { chars, sha256: hash3.digest("hex") };
 }
 function verifiedFloorShape(floor) {
   return !!floor && Number.isSafeInteger(floor.chars) && (floor.chars ?? -1) >= 0 && Number.isSafeInteger(floor.bytes) && (floor.bytes ?? -1) >= 0 && typeof floor.sha256 === "string" && /^[a-f0-9]{64}$/.test(floor.sha256);
 }
+function isCursorTranscriptPath(file2) {
+  return process.env.MEMLIN_HOST === "cursor" && /(?:^|[\\/])agent-transcripts[\\/]/.test(file2);
+}
+var cursorFooter = Buffer.from('\n{"type":"turn_ended","status":"success"}\n');
+async function cursorPrefixSize(handle, size) {
+  const length = Math.min(size, cursorFooter.length);
+  const tail = Buffer.alloc(length);
+  if ((await handle.read(tail, 0, length, size - length)).bytesRead !== length || tail.at(-1) !== 10)
+    throw new CaptureVerificationError();
+  return tail.equals(cursorFooter) ? size - length + 1 : size;
+}
+var CaptureVerificationError = class extends Error {
+  constructor() {
+    super("Could not verify the session transcript");
+    this.name = "CaptureVerificationError";
+  }
+};
 var digest = (text2) => createHash3("sha256").update(text2).digest("hex");
 function pendingPrivateFloors(sessionId) {
   return path9.join(path9.dirname(stateFile()), "pending-private-floors", digest(sessionId));
@@ -27793,6 +27838,13 @@ async function currentCaptureBoundary(sessionId) {
   if (floor !== void 0 && !verifiedFloorShape(floor))
     throw new Error("Unverified privacy floor");
   return digest(JSON.stringify(floor ?? null));
+}
+var INITIAL_BOUNDARY = digest(JSON.stringify(null));
+function hasCaptureFloor(boundary) {
+  return boundary != null && boundary !== INITIAL_BOUNDARY;
+}
+function needsFreshCheckpoint(boundary, receipt) {
+  return receipt ? receipt.source.boundary !== boundary : hasCaptureFloor(boundary);
 }
 async function checkPrivateAllowed(api, accountId, timeoutMs = 3e3) {
   try {
@@ -27825,7 +27877,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.122";
+  cachedAgentVersion = "0.2.123";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -28033,6 +28085,9 @@ var MemlinApiClient = class {
         res = await fetch(url2, {
           method,
           headers,
+          // A synchronized edit has one destination. A 307/308 redirect
+          // must never replay its contents to a second service.
+          ...method === "PUT" && pathAndQuery === "/documents" ? { redirect: "error" } : {},
           // A dead socket must abort rather than hang the caller forever.
           signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
           ...body !== void 0 ? { body: JSON.stringify(body) } : {}
@@ -28072,7 +28127,7 @@ var MemlinApiClient = class {
       if (!res.ok) {
         const serverError = parsed?.error;
         const errMsg = typeof serverError === "string" && serverError ? singleLine(serverError, 300) : describeOpaqueBody(res.status, text2);
-        const captureCode = pathAndQuery === "/scribe/session-context" && typeof refusedCode === "string" && /^session_context_(deadline|unavailable)_(auth|validate|scope|policy|funding|model_routing|provider|metering|parse)$/.test(
+        const captureCode = (pathAndQuery === "/scribe/session" || pathAndQuery === "/scribe/diff") && parsed?.retryable === true && (res.status === 503 && refusedCode === "scribe_route_unavailable" || res.status === 429 && refusedCode === "scribe_rate_limited") ? refusedCode : pathAndQuery === "/scribe/session-context" && typeof refusedCode === "string" && /^session_context_(deadline|unavailable)_(auth|validate|scope|policy|funding|model_routing|provider|metering|parse)$/.test(
           refusedCode
         ) ? refusedCode : void 0;
         throw new MemlinApiError(
@@ -28460,7 +28515,14 @@ var MemlinApiClient = class {
   }
   /** POST /documents — create or update a document. */
   async writeDocument(input, callOpts = {}) {
-    return this.request("POST", "/documents", input, callOpts);
+    const { checkpoint, ...opts } = callOpts;
+    const body = checkpoint ? { checkpoint: { ...input, ...checkpoint } } : input;
+    return this.request("POST", "/documents", body, opts);
+  }
+  /** No POST fallback. Older services cannot guarantee placement under lock.
+   * The nested envelope is invalid even if a gateway rewrites the verb. */
+  async syncDocumentEdit(edit) {
+    return this.request("PUT", "/documents", { edit });
   }
   /** POST /memory/task-notes (hold) — save a note written during a running
    *  task as pending: held in the project inbox until the task's outcome is
@@ -28998,6 +29060,10 @@ var MemlinApiClient = class {
    */
   async scribeSession(input, opts = {}) {
     const light = await this.lightStatus(opts.accountId);
+    if (opts.beforeRegularDispatch) {
+      if (light === void 0 || light?.active) throw new Error("Scribe eligibility changed");
+      await opts.beforeRegularDispatch();
+    }
     if (light?.active) {
       const { readFile } = await import("node:fs/promises");
       const { resolve } = await import("node:path");
@@ -29544,7 +29610,7 @@ async function runRemoteSessionHook(input, host, phase, allowDelivery = false, s
 
 // apps/codex-plugin/src/hooks/user-prompt-submit.ts
 import { promises as fs20 } from "node:fs";
-import { randomUUID as randomUUID10 } from "node:crypto";
+import { randomUUID as randomUUID11 } from "node:crypto";
 import os22 from "node:os";
 import path27 from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
@@ -29561,7 +29627,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.2.122";
+  const version3 = "0.2.123";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
@@ -29647,18 +29713,20 @@ function readActiveHookInput() {
 }
 
 // packages/plugin-core/dist/state.js
+import { constants as constants3, promises as fs10 } from "node:fs";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
 init_atomic_rename();
-import { promises as fs10 } from "node:fs";
 import path14 from "node:path";
 import os14 from "node:os";
 import crypto4 from "node:crypto";
 var STATE_FILE = path14.join(os14.homedir(), ".config", "memlin", "state.json");
 var MAX_LAST_RESOLVE_SESSIONS = 32;
-async function readState() {
+async function readState(strict = false) {
   try {
     const raw = await fs10.readFile(STATE_FILE, "utf8");
     return JSON.parse(raw);
-  } catch {
+  } catch (error40) {
+    if (strict && error40.code !== "ENOENT") throw error40;
     return { documents: {} };
   }
 }
@@ -29689,6 +29757,7 @@ async function acquireStateLock() {
           continue;
         }
       } catch {
+        if (Date.now() >= deadline) return false;
         continue;
       }
       if (Date.now() >= deadline) return false;
@@ -29700,16 +29769,20 @@ async function releaseStateLock() {
   await fs10.rmdir(LOCK_DIR).catch(() => {
   });
 }
-async function updateState(mutate) {
+async function updateState(mutate, opts = {}) {
   const locked = await acquireStateLock();
+  if (!locked && opts.requireLock) throw new Error("Local state is busy");
   try {
-    const state = await readState();
+    const state = await readState(opts.requireLock);
     await mutate(state);
     await writeState(state);
     return state;
   } finally {
     if (locked) await releaseStateLock();
   }
+}
+function hash2(content) {
+  return crypto4.createHash("sha256").update(content).digest("hex");
 }
 function getLastResolveForSession(state, sessionId) {
   if (sessionId) {
@@ -29801,7 +29874,7 @@ init_dist();
 // packages/plugin-core/dist/checkpoint-journal.js
 init_dist();
 init_atomic_rename();
-import { constants as constants3, promises as fs11 } from "node:fs";
+import { constants as constants4, promises as fs11 } from "node:fs";
 import { createHash as createHash6, randomUUID as randomUUID9 } from "node:crypto";
 import os16 from "node:os";
 import path16 from "node:path";
@@ -29889,7 +29962,7 @@ var CheckpointJournal = class {
         throw new Error("Invalid checkpoint journal filename");
       const handle = await fs11.open(
         path16.join(this.directory, name),
-        constants3.O_RDONLY | constants3.O_NOFOLLOW
+        constants4.O_RDONLY | constants4.O_NOFOLLOW
       );
       try {
         const stat = await handle.stat();
@@ -30021,7 +30094,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
         throw new Error("Invalid checkpoint input filename");
       const handle = await fs11.open(
         path16.join(this.directory, name),
-        constants3.O_RDONLY | constants3.O_NOFOLLOW
+        constants4.O_RDONLY | constants4.O_NOFOLLOW
       );
       try {
         const stat = await handle.stat();
@@ -30241,7 +30314,7 @@ import { promises as fs12 } from "node:fs";
 import path17 from "node:path";
 import os17 from "node:os";
 var COMPACT_RECALL_GUIDANCE = "Partial context. Missing objective, corrections or evidence? Use memlin_search_memory per topic in this project, then memlin_get_document. Denied/unavailable \u2260 empty.";
-var PROTECTED_CHECKPOINT_MESSAGE = "The saved session memory was rejected, archived or superseded. Memlin will not overwrite it. Do not resume a task from earlier messages or project activity. Follow the latest explicit owner instructions. To resume saving progress, start a new session and restate the current objective.";
+var PROTECTED_CHECKPOINT_MESSAGE = "The saved session memory is protected. It may be held for review, rejected, archived or superseded. Memlin will not overwrite it. Do not resume a task from earlier messages or project activity. Follow the latest explicit owner instructions. To resume saving progress, start a new session and restate the current objective.";
 var PENDING_BUNDLE_MAX_AGE_MS = 10 * 60 * 1e3;
 function pendingBundlePath() {
   return process.env.MEMLIN_RESOLVE_OUT ?? path17.join(os17.homedir(), ".config", "memlin", "pending-bundle.json");
@@ -30280,6 +30353,14 @@ function pendingBundleTurnIndexPath(cwd, host, sessionId, generation2 = INITIAL_
 }
 function pendingBundlePathFor(cwd, host, sessionId, task, generation2 = INITIAL_CONTEXT_GENERATION, nonce) {
   return process.env.MEMLIN_RESOLVE_OUT ?? canonicalPendingBundlePathFor(cwd, host, sessionId, task, generation2, nonce);
+}
+async function sameCaptureBoundary(sessionId, expected) {
+  try {
+    const current2 = await currentCaptureBoundary(sessionId);
+    return expected === void 0 ? !hasCaptureFloor(current2) : expected === current2;
+  } catch {
+    return false;
+  }
 }
 async function takePendingBundle(cwd, host, match) {
   const identity = { cwd, host, session_id: match?.sessionId };
@@ -30375,6 +30456,13 @@ async function takePendingBundle(cwd, host, match) {
   }
   await fs12.rm(claimed, { force: true }).catch(() => {
   });
+  if (match?.sessionId) {
+    const boundary = selected.bundle.capture_boundary;
+    if (boundary !== void 0 && match.captureBoundary && boundary !== match.captureBoundary)
+      return null;
+    if (boundary === void 0 && hasCaptureFloor(match.captureBoundary)) return null;
+    if (!await sameCaptureBoundary(match.sessionId, boundary)) return null;
+  }
   return contextGenerationMatches(identity, selected.bundle.context_generation) ? selected.bundle : null;
 }
 var DEFAULT_RESOLVE_BUDGET_MS = 6e3;
@@ -30383,14 +30471,38 @@ function resolveBudgetMs(defaultMs = DEFAULT_RESOLVE_BUDGET_MS) {
   const fallback = Number.isFinite(defaultMs) && defaultMs >= 1e3 ? Math.floor(defaultMs) : DEFAULT_RESOLVE_BUDGET_MS;
   return Number.isFinite(v) && v >= 1e3 ? Math.floor(v) : fallback;
 }
-function runResolveWithBudget(opts) {
+async function runResolveWithBudget(opts) {
   const budget = opts.budgetMs ?? resolveBudgetMs();
+  const started = Date.now();
   const task = hookResolveTask(opts.task);
   const generation2 = readContextGeneration({
     cwd: opts.cwd,
     host: opts.host,
     session_id: opts.sessionId
   });
+  const incomplete = () => ({
+    bundle: {
+      task: "",
+      cwd: opts.cwd,
+      host: opts.host,
+      session_id: opts.sessionId ?? null,
+      rendered: INCOMPLETE_CHECKPOINT_MESSAGE,
+      hook_render: { complete: false, fitted: false },
+      audit_id: null,
+      completed_at: Date.now(),
+      latency_ms: Date.now() - started,
+      deadline_ms: budget
+    },
+    stillRunning: false
+  });
+  let boundary;
+  if (opts.sessionId) {
+    try {
+      boundary = await currentCaptureBoundary(opts.sessionId);
+    } catch {
+      return incomplete();
+    }
+  }
   const nonce = crypto5.randomUUID();
   const outputFile = pendingBundlePathFor(
     opts.cwd,
@@ -30421,6 +30533,7 @@ function runResolveWithBudget(opts) {
           // Empty is an explicit failed read. The child must not replace it
           // with a newer generation after a reset while it was starting.
           MEMLIN_CONTEXT_GENERATION: generation2 ?? "",
+          MEMLIN_RESOLVE_CAPTURE_BOUNDARY: boundary ?? "",
           MEMLIN_RESOLVE_DEADLINE_MS: String(budget),
           // Forward the agent's session id so the resolve's usage_event is
           // attributable to this session (concurrent-work awareness).
@@ -30443,6 +30556,7 @@ function runResolveWithBudget(opts) {
       claimInFlight = takePendingBundle(opts.cwd, opts.host, {
         sessionId: opts.sessionId ?? null,
         contextGeneration: generation2,
+        captureBoundary: boundary,
         task,
         nonce
       }).finally(() => {
@@ -30460,26 +30574,31 @@ function runResolveWithBudget(opts) {
       resolve({ bundle, stillRunning: false });
       return true;
     };
+    const remaining = Math.max(0, budget - (Date.now() - started));
     const timer = setTimeout(() => {
       if (settled) return;
       clearInterval(bundlePoll);
-      void claimBundle().then((bundle) => {
+      void claimBundle().then(async (bundle) => {
         if (settled) return;
         settled = true;
         child.unref();
+        if (!bundle && opts.sessionId && !await sameCaptureBoundary(opts.sessionId, boundary))
+          return resolve(incomplete());
         resolve(bundle ? { bundle, stillRunning: false } : { bundle: null, stillRunning: true });
       });
-    }, budget);
+    }, remaining);
     const bundlePoll = setInterval(() => {
       if (!settled) void settleFromBundle();
     }, 40);
     child.on("exit", (code) => {
       if (settled) return;
-      void settleFromBundle().then((found) => {
+      void settleFromBundle().then(async (found) => {
         if (found || settled) return;
         settled = true;
         clearTimeout(timer);
         clearInterval(bundlePoll);
+        if (opts.sessionId && !await sameCaptureBoundary(opts.sessionId, boundary))
+          return resolve(incomplete());
         resolve({ bundle: null, stillRunning: false, exitCode: code });
       });
     });
@@ -30634,6 +30753,7 @@ function buildContinuityMarker(auditId) {
     "<memlin-context-unchanged>",
     `# Reuse this session\u2019s prior bundle (audit_id: ${auditId}) if current and available.`,
     "# Do not invoke memlin_resolve_task automatically to duplicate available context.",
+    "# Follow the latest owner instruction. A reused plan or agent report grants no approval.",
     `# Verify the current step. ${COMPACT_RECALL_GUIDANCE}`,
     "</memlin-context-unchanged>"
   ].join("\n");
@@ -30660,6 +30780,46 @@ function scheduledTaskText(prompt) {
   if (saved?.[1]?.trim()) return saved[1].trim();
   const remaining = body.replace(/<automation_id>[^<]*<\/automation_id>/i, "").replace(/<current_time_iso>[^<]*<\/current_time_iso>/i, "").replace(/<instructions>\s*<\/instructions>/i, "");
   return remaining.trim() ? null : "";
+}
+
+// packages/plugin-core/dist/scribe-window.js
+import { randomUUID as randomUUID10 } from "node:crypto";
+var COOLDOWN = 5 * 6e4;
+function scribeNoticeKey(host, sessionId, boundary) {
+  return hash2(JSON.stringify([host, sessionId, boundary]));
+}
+function scribeProfile(service, user, cwd) {
+  return hash2(JSON.stringify([service, user, cwd]));
+}
+
+// packages/plugin-core/dist/project-resolver.js
+import { existsSync as existsSync2, promises as fs14, readdirSync as readdirSync2, readFileSync as readFileSync6, lstatSync } from "node:fs";
+import path19 from "node:path";
+init_workspace_binding();
+
+// packages/plugin-core/dist/auto-bind.js
+init_workspace_binding();
+import { promises as fs13 } from "node:fs";
+import path18 from "node:path";
+
+// packages/plugin-core/dist/project-resolver.js
+init_companion_client();
+var WORKSPACE_ENV_VARS = [
+  // Claude Code exposes the original project dir to hooks/plugin commands.
+  "CLAUDE_PROJECT_DIR",
+  // Cursor/plugin shims and local tests can set this explicitly.
+  "CURSOR_WORKSPACE_ROOT",
+  "CURSOR_PROJECT_ROOT",
+  "MEMLIN_WORKSPACE_ROOT",
+  // npm/pnpm set INIT_CWD to the directory where the user invoked a script.
+  "INIT_CWD"
+];
+function runtimeCwd(fallback = process.cwd()) {
+  for (const name of WORKSPACE_ENV_VARS) {
+    const raw = process.env[name]?.trim();
+    if (raw && path19.isAbsolute(raw)) return path19.resolve(raw);
+  }
+  return path19.resolve(fallback);
 }
 
 // packages/plugin-core/dist/scribe-notice.js
@@ -30705,14 +30865,37 @@ function buildScribeNotice(capturedValue, pendingValue) {
     ""
   ].join("\n");
 }
+async function takeCaptureWarning(session) {
+  const slots = (await readState()).scribe_windows;
+  if (!slots || !Object.values(slots).some((s) => s.notice)) return "";
+  const config2 = await readConfig();
+  if (!config2 || await captureLevel(session, Date.now(), config2.account_id)) return "";
+  const key = scribeNoticeKey(resolveHost().kind, session, await currentCaptureBoundary(session));
+  const profile = scribeProfile(resolveServiceApiUrl(config2), config2.user_id, runtimeCwd());
+  if (!slots[key]?.notice || slots[key].profile !== profile) return "";
+  let message = "";
+  await updateState(
+    (state) => {
+      const w = state.scribe_windows?.[key];
+      if (!w?.notice || w.profile !== profile || !w.held.length) return;
+      if (w.held.some((row) => row.status === "pending" && Date.now() - row.at < 15e3)) return;
+      delete w.notice;
+      const action = w.held.every((row) => row.status === "retry") ? "The provider refused the request. One automatic retry is allowed after cooldown." : "A request may already have been billed. Review existing memories before retrying.";
+      message = "<memlin-notice>\n# Status for the user only. Do not run recovery automatically.\nMemlin could not confirm automatic memory capture for part of this session. " + action + " Check with memlin scribe --review --file <transcript-path> --session <id>.\n</memlin-notice>\n";
+    },
+    { requireLock: true }
+  );
+  return message;
+}
 async function takeScribeNotice(currentSessionId2) {
+  const warning = currentSessionId2 ? await takeCaptureWarning(currentSessionId2).catch(() => "") : "";
   const notice = await takeNotice("scribe_notice");
   const n = notice?.unsurfaced ?? 0;
-  if (n <= 0) return "";
+  if (n <= 0) return warning;
   if (currentSessionId2 && notice?.session_id && notice.session_id !== currentSessionId2) {
-    return "";
+    return warning;
   }
-  return buildScribeNotice(n, notice?.pending);
+  return warning + buildScribeNotice(n, notice?.pending);
 }
 async function takeCorrectionNotice(currentSessionId2) {
   const notice = await takeNotice("correction_notice");
@@ -30805,9 +30988,9 @@ function composeDecisionContext(decisions, context, opts) {
 // packages/plugin-core/dist/bundle-cache.js
 init_atomic_rename();
 import crypto6 from "node:crypto";
-import { promises as fs13 } from "node:fs";
+import { promises as fs15 } from "node:fs";
 import os18 from "node:os";
-import path18 from "node:path";
+import path20 from "node:path";
 var BUNDLE_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1e3;
 
 // packages/plugin-core/dist/stop-handler.js
@@ -30815,7 +30998,7 @@ init_dist();
 
 // packages/plugin-core/dist/light-worker.js
 import { spawn as spawn2 } from "node:child_process";
-import path19 from "node:path";
+import path21 from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // packages/plugin-core/dist/stop-handler.js
@@ -36490,19 +36673,6 @@ import { realpathSync as realpathSync2 } from "node:fs";
 import path23 from "node:path";
 import os20 from "node:os";
 
-// packages/plugin-core/dist/project-resolver.js
-import { existsSync as existsSync2, promises as fs15, readdirSync as readdirSync2, readFileSync as readFileSync6, lstatSync } from "node:fs";
-import path21 from "node:path";
-init_workspace_binding();
-
-// packages/plugin-core/dist/auto-bind.js
-init_workspace_binding();
-import { promises as fs14 } from "node:fs";
-import path20 from "node:path";
-
-// packages/plugin-core/dist/project-resolver.js
-init_companion_client();
-
 // packages/plugin-core/dist/edit-broker-local.js
 import crypto7 from "node:crypto";
 import {
@@ -36552,7 +36722,7 @@ async function checkpointDeliveryState(identity) {
     new CheckpointJournal(identity).pending(),
     inputs.latestReceipt()
   ]);
-  if (pending.length || writes.length || receipt?.uncertain || await currentCaptureBoundary(identity.sessionId) !== identity.captureBoundary)
+  if (pending.length || writes.length || receipt?.uncertain || needsFreshCheckpoint(identity.captureBoundary, receipt) || await currentCaptureBoundary(identity.sessionId) !== identity.captureBoundary)
     return null;
   return {
     key: checkpointFingerprint([inputs.identity, receipt?.documentId, receipt?.version]),
@@ -36676,6 +36846,7 @@ function noticeSystemMessage(notice) {
 }
 var pendingDecisions = [];
 var hasGap = () => false;
+var sameBoundary = async () => true;
 var generation = null;
 function withPendingDecisions(additionalContext, maxBytes) {
   if (pendingDecisions.length === 0) return additionalContext;
@@ -36687,7 +36858,7 @@ function withPendingDecisions(additionalContext, maxBytes) {
   });
 }
 async function emitAdditionalContext(context, systemMessage = "", maxBytes = CODEX_ADDITIONAL_CONTEXT_MAX_BYTES) {
-  const blocked = hasGap();
+  const blocked = !await sameBoundary() || hasGap();
   if (blocked) {
     pendingDecisions = [];
     context = INCOMPLETE_CHECKPOINT_CONTEXT;
@@ -36737,7 +36908,7 @@ async function reportDelivery(started, input, outcome, beganAt, output, phase) {
   );
 }
 async function reservePhase(started, input, phase, waitUntil) {
-  const requestId = randomUUID10();
+  const requestId = randomUUID11();
   do {
     const reservation = await companionReserveResolveDelivery(
       {
@@ -36827,7 +36998,7 @@ async function emitClaimedPhase(args) {
     return true;
   }
   const auditId = phase.audit_id?.trim();
-  if (phase.type === "full" && complete && auditId && args.attribution && !hasGap()) {
+  if (phase.type === "full" && complete && auditId && args.attribution && await sameBoundary() && !hasGap()) {
     await recordLastResolve({
       context_generation: generation,
       task: args.attribution.task,
@@ -36849,7 +37020,7 @@ async function emitPriorLatePhase(started, input, cwd, beganAt) {
     {
       ...waitRequest(started, input, 0),
       owner: "hook",
-      request_id: randomUUID10()
+      request_id: randomUUID11()
     },
     { timeoutMs: 500 }
   );
@@ -36944,13 +37115,17 @@ async function runCompanionPath(mode, input, prompt, cwd, beganAt, systemMessage
     session_id: input.session_id ?? null,
     turn_id: input.turn_id,
     join_only: mode === "full",
-    plugin_version: "0.2.122",
+    plugin_version: "0.2.123",
     deadline_at: new Date(beganAt + CODEX_RESOLVE_BUDGET_MAX_MS).toISOString(),
     workspace_signals: { cwd }
   };
   let started = null;
   const claimWaitUntil = beganAt + CODEX_BACKGROUND_CLAIM_WAIT_MS;
   do {
+    if (!await sameBoundary() || hasGap()) {
+      if (mode === "hot") await emitAdditionalContext(INCOMPLETE_CHECKPOINT_CONTEXT);
+      return "handled";
+    }
     const attemptBudget = mode === "full" ? beganAt + CODEX_RESOLVE_BUDGET_MAX_MS - Date.now() : CODEX_HOT_WORK_BUDGET_MS - (Date.now() - beganAt);
     started = await companionResolveStart(startRequest, {
       timeoutMs: Math.max(100, Math.min(500, attemptBudget))
@@ -37098,6 +37273,14 @@ async function main() {
     await emitAdditionalContext(INCOMPLETE_CHECKPOINT_CONTEXT);
     return;
   }
+  const boundary = sessionId ? await currentCaptureBoundary(sessionId).catch(() => null) : null;
+  if (sessionId) {
+    sameBoundary = async () => !!boundary && await currentCaptureBoundary(sessionId).catch(() => null) === boundary;
+    if (!boundary) {
+      if (mode === "hot") await emitAdditionalContext(INCOMPLETE_CHECKPOINT_CONTEXT);
+      return;
+    }
+  }
   const runDetached = (budgetMs) => runResolveWithBudget({
     resolveBin: RESOLVE_BIN,
     task: prompt,
@@ -37108,7 +37291,7 @@ async function main() {
     turnId: input.turn_id ?? null,
     budgetMs
   });
-  if (sessionId && await needsCheckpointRecovery(cwd, sessionId).catch(() => true)) {
+  if (sessionId && (hasCaptureFloor(boundary) || await needsCheckpointRecovery(cwd, sessionId).catch(() => true))) {
     if (mode === "full") return;
     const budget = Math.max(100, CODEX_RESOLVE_BUDGET_MAX_MS - (Date.now() - beganAt));
     const outcome2 = await runDetached(budget).catch(() => null);
@@ -37206,7 +37389,7 @@ async function main() {
     );
     return;
   }
-  if (lateBundle) {
+  if (lateBundle?.checkpoint_key && !lateBundle.stale && lateBundle.checkpoint_key === await localCheckpointKey(cwd, sessionId).catch(() => null)) {
     await emitFallbackBundle(
       lateBundle,
       buildLateDeliveryEnvelope(lateBundle, {
