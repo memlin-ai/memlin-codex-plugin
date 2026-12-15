@@ -21274,6 +21274,13 @@ var init_job_dispatch = __esm({
   }
 });
 
+// packages/shared/dist/inbox-triage-request.js
+var init_inbox_triage_request = __esm({
+  "packages/shared/dist/inbox-triage-request.js"() {
+    "use strict";
+  }
+});
+
 // packages/shared/dist/proposal-lifecycle.js
 var init_proposal_lifecycle = __esm({
   "packages/shared/dist/proposal-lifecycle.js"() {
@@ -26770,6 +26777,7 @@ var init_dist = __esm({
     init_model_price_promotion();
     init_update_feed();
     init_job_dispatch();
+    init_inbox_triage_request();
     init_proposal_lifecycle();
     init_model_lifecycle_parser();
     init_model_current_parser();
@@ -27649,6 +27657,73 @@ import path3 from "node:path";
 import os2 from "node:os";
 import crypto from "node:crypto";
 var STATE_FILE = path3.join(os2.homedir(), ".config", "memlin", "state.json");
+function missing(error40) {
+  return error40?.code === "ENOENT";
+}
+async function lockScopedDirectory(root, signal) {
+  if (!signal) return acquireScopedDirectory(root);
+  const candidate = await fs2.mkdtemp(path3.join(root, "pending-"));
+  const marker = process.pid + "." + crypto.randomUUID();
+  try {
+    await fs2.writeFile(path3.join(candidate, marker), "", { flag: "wx", mode: 384 });
+    return await acquireScopedDirectory(root, { signal, candidate, marker });
+  } catch (error40) {
+    await fs2.unlink(path3.join(candidate, marker)).catch(() => {
+    });
+    await fs2.rmdir(candidate).catch(() => {
+    });
+    throw error40;
+  }
+}
+async function acquireScopedDirectory(root, capture) {
+  const dir = path3.join(root, "write.lock");
+  const owner = path3.join(dir, capture?.marker ?? process.pid + "." + crypto.randomUUID());
+  const deadline = Date.now() + 5e3;
+  for (; ; ) {
+    capture?.signal.throwIfAborted();
+    try {
+      if (capture) await fs2.rename(capture.candidate, dir);
+      else await fs2.mkdir(dir, { mode: 448 });
+      break;
+    } catch (error40) {
+      const code = error40.code;
+      if (code !== "EEXIST" && !(capture && (code === "ENOTEMPTY" || code === "EPERM"))) throw error40;
+      if (Date.now() >= deadline) throw new Error("Document sync is busy. Retry shortly.");
+      try {
+        if (!(await fs2.lstat(dir)).isDirectory()) throw new Error("Unsafe document lock");
+        const files = await fs2.readdir(dir);
+        if (capture && !files.length) await fs2.rmdir(dir);
+        const file2 = files[0];
+        if (files.length === 1 && file2 && /^\d+\.[a-f0-9-]{36}$/.test(file2)) {
+          try {
+            process.kill(Number(file2.split(".")[0]), 0);
+          } catch (e) {
+            if (e.code === "ESRCH") {
+              await fs2.unlink(path3.join(dir, file2));
+              await fs2.rmdir(dir);
+            }
+          }
+        }
+      } catch (e) {
+        if (!missing(e) && !(capture && e.code === "ENOTEMPTY")) throw e;
+      }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  }
+  try {
+    if (!capture) await fs2.writeFile(owner, "", { flag: "wx", mode: 384 });
+  } catch (error40) {
+    await fs2.rmdir(dir).catch(() => {
+    });
+    throw error40;
+  }
+  return async () => {
+    await fs2.unlink(owner);
+    await fs2.rmdir(dir).catch((error40) => {
+      if (!capture || !missing(error40) && error40.code !== "ENOTEMPTY") throw error40;
+    });
+  };
+}
 async function readState(strict = false) {
   try {
     const raw = await fs2.readFile(STATE_FILE, "utf8");
@@ -28237,12 +28312,13 @@ function rememberFloor(state, sessionId, floor) {
 }
 async function unchangedTranscript(handle, transcriptPath, before) {
   const [after, linked] = await Promise.all([handle.stat(), fs5.lstat(transcriptPath)]);
-  return [after, linked].every(
-    (s) => s.isFile() && s.dev === before.dev && s.ino === before.ino && s.size === before.size && s.mtimeMs === before.mtimeMs && s.ctimeMs === before.ctimeMs
-  );
+  return [after, linked].every((stat) => sameTranscript(before, stat));
+}
+function sameTranscript(before, stat) {
+  return stat.isFile() && stat.dev === before.dev && stat.ino === before.ino && stat.size === before.size && stat.mtimeMs === before.mtimeMs && stat.ctimeMs === before.ctimeMs;
 }
 var HASH_CHUNK_BYTES = 1024 * 1024;
-async function fingerprintPrefix(handle, bytes) {
+async function fingerprintPrefix(handle, bytes, throughLineFeed) {
   const hash3 = createHash3("sha256");
   const decoder = new StringDecoder("utf8");
   const buffer = Buffer.alloc(Math.min(bytes, HASH_CHUNK_BYTES));
@@ -28262,7 +28338,33 @@ async function fingerprintPrefix(handle, bytes) {
     offset2 += bytesRead;
   }
   chars += decoder.end().length;
+  if (throughLineFeed !== void 0 && hash3.copy().update("\n").digest("hex") !== throughLineFeed)
+    throw new CaptureVerificationError();
   return { chars, sha256: hash3.digest("hex") };
+}
+async function restartCaptureFloor(file2, source, cursorStop) {
+  const nativeCursor = isCursorTranscriptPath(file2);
+  if (nativeCursor) {
+    if (!cursorStop || cursorStop.status !== "completed") throw new CaptureVerificationError();
+    await verifyCursorPath(file2, cursorStop.sessionId, cursorStop.cwd);
+  }
+  const handle = await fs5.open(file2, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+  try {
+    const stat = await handle.stat();
+    const bytes = source.bytes - 1;
+    const lf = Buffer.alloc(1);
+    if (!stat.isFile() || !Number.isSafeInteger(bytes) || bytes <= 0 || (nativeCursor ? await cursorPrefixSize(handle, stat.size) : stat.size) !== source.bytes || source.transcript !== digest(path7.resolve(file2)) || !/^[a-f0-9]{64}$/.test(source.sha256) || (await handle.read(lf, 0, 1, bytes)).bytesRead !== 1 || lf[0] !== 10) throw new CaptureVerificationError();
+    const prefix = await fingerprintPrefix(handle, bytes, source.sha256);
+    if (!await unchangedTranscript(handle, file2, stat)) throw new CaptureVerificationError();
+    const floor = { ...prefix, bytes, at: Date.now() };
+    return {
+      floor,
+      boundary: digest(JSON.stringify(floor)),
+      assertCurrent: captureFileGuard(file2, stat, source, nativeCursor ? cursorStop : void 0)
+    };
+  } finally {
+    await handle.close();
+  }
 }
 function verifiedFloorShape(floor) {
   return !!floor && Number.isSafeInteger(floor.chars) && (floor.chars ?? -1) >= 0 && Number.isSafeInteger(floor.bytes) && (floor.bytes ?? -1) >= 0 && typeof floor.sha256 === "string" && /^[a-f0-9]{64}$/.test(floor.sha256);
@@ -28293,6 +28395,41 @@ async function cursorPrefixSize(handle, size) {
   if ((await handle.read(tail, 0, length, size - length)).bytesRead !== length || tail.at(-1) !== 10)
     throw new CaptureVerificationError();
   return tail.equals(cursorFooter) ? size - length + 1 : size;
+}
+async function cursorCompletionSnapshot(file2, sessionId, cwd) {
+  if (!isCursorTranscriptPath(file2)) throw new CaptureVerificationError();
+  await verifyCursorPath(file2, sessionId, cwd);
+  const handle = await fs5.open(file2, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || await cursorPrefixSize(handle, stat.size) === stat.size || !await unchangedTranscript(handle, file2, stat))
+      throw new CaptureVerificationError();
+    return stat;
+  } finally {
+    await handle.close();
+  }
+}
+function captureFileGuard(file2, snapshot, source, stop) {
+  return async () => {
+    if (sameTranscript(snapshot, await fs5.lstat(file2))) return;
+    if (!stop?.sessionId || stop.completedFile || snapshot.size !== source.bytes)
+      throw new CaptureVerificationError();
+    const completed = await cursorCompletionSnapshot(file2, stop.sessionId, stop.cwd);
+    if (snapshot.dev !== completed.dev || snapshot.ino !== completed.ino || completed.size !== source.bytes + cursorFooter.length - 1)
+      throw new CaptureVerificationError();
+    await verifyCaptureSources(file2, stop.sessionId, [source], AbortSignal.timeout(500), stop.cwd);
+    if (!sameTranscript(completed, await fs5.lstat(file2))) throw new CaptureVerificationError();
+    snapshot = completed;
+  };
+}
+async function cursorReceiptCoversCompletion(file2, sessionId, stop, source, signal) {
+  if (!stop.completedFile || stop.sessionId !== sessionId || stop.status !== "completed" || source.bytes < stop.completedFile.size - cursorFooter.length + 1)
+    return false;
+  const snapshot = await cursorCompletionSnapshot(file2, sessionId, stop.cwd);
+  if (source.bytes !== snapshot.size - cursorFooter.length + 1 || snapshot.dev !== stop.completedFile.dev || snapshot.ino !== stop.completedFile.ino)
+    return false;
+  await verifyCaptureSources(file2, sessionId, [source], signal, stop.cwd);
+  return sameTranscript(snapshot, await fs5.lstat(file2));
 }
 var CaptureVerificationError = class extends Error {
   constructor() {
@@ -28375,6 +28512,32 @@ async function verifyPrefixes(handle, transcriptPath, size, floor, sources, incl
   signal?.throwIfAborted();
   return { transcript, boundary, bytes: offset2, sha256: hash3.digest("hex") };
 }
+async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd) {
+  const cursor = isCursorTranscriptPath(transcriptPath);
+  if (cursor) await verifyCursorPath(transcriptPath, sessionId, cwd);
+  if (!sources.length) throw new Error("Missing recovery source");
+  const floor = await captureFloor(sessionId);
+  if (floor !== void 0 && !verifiedFloorShape(floor))
+    throw new Error("Unverified privacy floor");
+  const handle = await fs5.open(transcriptPath, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) throw new Error("Invalid recovery transcript");
+    const verified = await verifyPrefixes(handle, transcriptPath, stat.size, floor, sources, false, signal);
+    if (cursor && stat.size > verified.bytes) {
+      const next = Buffer.from('{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>');
+      const tail = Buffer.alloc(Math.min(next.length, stat.size - verified.bytes));
+      const { bytesRead } = await handle.read(tail, 0, tail.length, verified.bytes);
+      if (bytesRead !== tail.length || !tail.equals(next) && !tail.equals(cursorFooter.subarray(1)))
+        throw new CaptureVerificationError();
+    }
+    if (await currentCaptureBoundary(sessionId) !== sources[0].boundary || !await unchangedTranscript(handle, transcriptPath, stat))
+      throw new Error("Recovery transcript changed");
+    signal?.throwIfAborted();
+  } finally {
+    await handle.close();
+  }
+}
 async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, rejectOversize = false, selectRecord, verification) {
   let handle;
   try {
@@ -28399,6 +28562,9 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     if (!verification && floor && (stat.size < floor.bytes || (await fingerprintPrefix(handle, floor.bytes)).sha256 !== floor.sha256))
       return unverifiableCaptureBoundary();
     const size = cursor ? await cursorPrefixSize(handle, stat.size) : stat.size;
+    const completed = verification?.cursorStop?.completedFile;
+    if (completed && (!cursor || size === stat.size || !await unchangedTranscript(handle, transcriptPath, completed)))
+      throw new CaptureVerificationError();
     let source;
     if (verification) {
       source = await verifyPrefixes(
@@ -28416,7 +28582,10 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     if (range && (selectRecord || !sessionId || !Number.isSafeInteger(range.start) || range.start < (floor?.bytes ?? 0) || range.start >= range.end || range.end - range.start > maxBytes || !verification.previous.some((p) => p.bytes === range.end)))
       throw new CaptureVerificationError();
     const end = range?.end ?? size;
-    const offset2 = range?.start ?? Math.max(floor?.bytes ?? 0, end - scanBytes);
+    const after = verification?.after;
+    if (after && (!selectRecord || !verification.previous.includes(after)))
+      throw new CaptureVerificationError();
+    const offset2 = range?.start ?? Math.max(floor?.bytes ?? 0, after?.bytes ?? 0, end - scanBytes);
     let startsMidRecord = false;
     if (offset2 > 0) {
       const previous = Buffer.alloc(1);
@@ -28441,11 +28610,11 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     if (startsMidRecord) {
       const newline = buffer.indexOf(10);
       if (range && newline !== 0) throw new CaptureVerificationError();
-      if (verification && offset2 > (floor?.bytes ?? 0) && (newline < 0 || newline === buffer.length - 1))
+      if (verification && offset2 > (after?.bytes ?? floor?.bytes ?? 0) && (newline < 0 || newline === buffer.length - 1))
         throw new CaptureVerificationError();
       start = newline < 0 ? buffer.length : newline + 1;
     }
-    if (offset2 > (floor?.bytes ?? 0)) verification?.clipped?.();
+    if (offset2 > (after?.bytes ?? floor?.bytes ?? 0)) verification?.clipped?.();
     verification?.retainedFrom?.(offset2 + start);
     const records = buffer.subarray(start);
     const decoder = new TextDecoder("utf-8", { fatal: !!verification, ignoreBOM: true });
@@ -28455,6 +28624,10 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
       return "";
     }
     verification?.signal?.throwIfAborted();
+    if (cursor && source && verification?.guardCursorFile)
+      verification.guardCursorFile(
+        captureFileGuard(transcriptPath, stat, source, verification.cursorStop)
+      );
     if (source) verification.captured(source);
     return raw;
   } catch {
@@ -28694,6 +28867,59 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   constructor(identity, root = path8.join(os7.homedir(), ".config", "memlin", "checkpoint-inputs")) {
     super(identity, root);
   }
+  captureGuards() {
+    return this.directory + ".capture";
+  }
+  /** Serialize overlapping native lifecycle events only within this exact
+   * service, actor, account, project, session and privacy boundary. */
+  async lockCapture(signal) {
+    await this.safeDirectory(true);
+    const guards = this.captureGuards();
+    await fs6.mkdir(guards, { recursive: true, mode: 448 });
+    if (!(await fs6.lstat(guards)).isDirectory()) throw new CheckpointRecoveryConflict();
+    return lockScopedDirectory(guards, signal);
+  }
+  /** A fresh start cannot enter the ordinary replay queue. Retain just the
+   * last attempted prefix, never its text. The caller holds lockCapture and
+   * verifies any previous prefix against disk before advancing past it. */
+  async restartAttempt() {
+    const handle = await fs6.open(
+      path8.join(this.captureGuards(), "restart"),
+      constants3.O_RDONLY | constants3.O_NOFOLLOW | constants3.O_NONBLOCK
+    ).catch((error40) => {
+      if (error40.code !== "ENOENT") throw error40;
+      return null;
+    });
+    if (!handle) return null;
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.size > 1024) throw new CheckpointRecoveryConflict();
+      const value = JSON.parse(await handle.readFile("utf8"));
+      if (!validSource(value) || value.boundary !== this.identity.captureBoundary)
+        throw new CheckpointRecoveryConflict();
+      return value;
+    } finally {
+      await handle.close();
+    }
+  }
+  async reserveRestart(source) {
+    if (!validSource(source) || source.boundary !== this.identity.captureBoundary)
+      throw new CheckpointRecoveryConflict();
+    const prior = await this.restartAttempt();
+    if (prior && (source.bytes <= prior.bytes || prior.transcript !== source.transcript))
+      throw new CheckpointRecoveryConflict();
+    const target = path8.join(this.captureGuards(), "restart");
+    const temporary = target + "." + randomUUID3();
+    const handle = await fs6.open(temporary, "wx", 384);
+    try {
+      const { transcript, boundary, sha256, bytes, event } = source;
+      await handle.writeFile(JSON.stringify({ transcript, boundary, sha256, bytes, event }));
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await atomicRename(temporary, target);
+  }
   // The foreground hook has no server route yet. This digest-only index
   // tells it to bypass cached/daemon output, never which account to use.
   // Each route gets its own immutable entry. Only the scoped journal itself
@@ -28726,6 +28952,16 @@ var CheckpointInputJournal = class extends CheckpointJournal {
         return true;
     }
     return false;
+  }
+  /** Only an interrupted *first* create is eligible to move to a new
+   * namespace. A read anchor, another indexed route, a deferred decision,
+   * even an unfinished file means we cannot establish that narrow case. */
+  async isIsolatedFirstInput(id) {
+    const index = this.indexDirectory();
+    if (!await this.safeDirectory(false) || !(await fs6.lstat(index)).isDirectory()) return false;
+    const scopes = await fs6.readdir(index);
+    const files = await fs6.readdir(this.directory);
+    return scopes.length === 1 && scopes[0] === path8.basename(this.directory) && files.length === 1 && files[0] === id + ".input";
   }
   async records(suffix) {
     if (!await this.safeDirectory(false)) return [];
@@ -29478,7 +29714,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.123";
+  cachedAgentVersion = "0.2.124";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -38504,7 +38740,9 @@ async function readLastExchange(transcriptPath, sessionId = sessionIdFromTranscr
     },
     verification ? {
       previous: verification.previous,
+      after: verification.after,
       cursorStop: verification.cursorStop,
+      guardCursorFile: verification.guardCursorFile,
       clipped: () => {
         clipped = true;
       },
@@ -39338,6 +39576,7 @@ async function writeSessionWorkingMemory(api, input) {
     if (docs.length > 1 || docs.some((doc) => doc.path !== path27)) {
       throw new Error("working memory lookup is ambiguous");
     }
+    if (input.restart === "create-only" && docs.length) throw new CheckpointRecoveryConflict();
     const previous2 = docs[0] ? await api.getDocument(docs[0].id, callOpts).catch((error40) => {
       if (error40 instanceof MemlinApiError && error40.status === 409) throw new ProtectedCheckpointError();
       throw error40;
@@ -39671,6 +39910,8 @@ async function writeSessionWorkingMemory(api, input) {
   }
   if (input.restart && (sessionContext?.uncertain || !cancelled && !sessionContext?.objective))
     throw new Error("A new owner objective or cancellation is required");
+  if (input.restart === "create-only" && sessionContext?.objective !== input.userMessage)
+    throw new CheckpointRecoveryConflict();
   const unprocessed = overflow && sessionContext?.uncertain;
   if (input.inputs && sessionContext?.uncertain) {
     if (replacingQueue || !unprocessed || !buffered || !overflowState)
@@ -39813,6 +40054,30 @@ async function ensureCaptureAllowed(identity) {
   if (await captureLevel(identity.sessionId, Date.now(), identity.accountId) || await currentCaptureBoundary(identity.sessionId) !== identity.captureBoundary)
     throw new CheckpointRecoveryConflict();
 }
+async function recheckCaptureBinding(ctx, cwd, identity) {
+  const config2 = await readConfig();
+  if (!config2) throw new CheckpointRecoveryConflict();
+  const { workspaceRoot } = applyWorkspaceOverlay(config2, await findWorkspaceBinding(cwd));
+  if (config2.user_id !== identity.userId || config2.auth0_sub !== ctx.config.auth0_sub || config2.account_id !== ctx.config.account_id || config2.project_id !== ctx.config.project_id || workspaceRoot !== ctx.workspaceRoot || resolveServiceApiUrl(config2) !== identity.serviceUrl) throw new CheckpointRecoveryConflict();
+  await getIdentityBoundAccessToken(config2);
+}
+async function duplicateCursorCompletion(ctx, payload, routing) {
+  const { session_id: sessionId, transcript_path: file2, cursorStop: stop, cwd } = payload;
+  if (!sessionId || !file2 || !cwd || !stop?.completedFile || !isCursorTranscriptPath(file2) || !routing.confirmedRoute || routing.hazard !== "none" || ctx.privateSession || ctx.readOnlySession) return false;
+  const identity = {
+    serviceUrl: resolveServiceApiUrl(ctx.config),
+    userId: ctx.config.user_id,
+    accountId: routing.accountId,
+    projectId: routing.projectId,
+    sessionId,
+    captureBoundary: await currentCaptureBoundary(sessionId)
+  };
+  const receipt = (await checkpointDeliveryState(identity))?.receipt;
+  if (!receipt) return false;
+  await recheckCaptureBinding(ctx, cwd, identity);
+  await ensureCaptureAllowed(identity);
+  return cursorReceiptCoversCompletion(file2, sessionId, stop, receipt.source, AbortSignal.timeout(350));
+}
 function gapScope(host, sessionId, cwd, config2, routing) {
   return {
     host,
@@ -39833,6 +40098,8 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
   }
   if (routing.hazard === "block") return { status: "skipped", reason: "binding_mismatch" };
   if (!routing.active) return { status: "skipped", reason: "inactive_workspace" };
+  let interrupted = false;
+  let releaseCapture;
   try {
     let source;
     if (!payload.transcript_path) return { status: "skipped", reason: "no_owner_exchange" };
@@ -39844,6 +40111,27 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
       sessionId,
       captureBoundary: await currentCaptureBoundary(sessionId)
     };
+    const inputs = new CheckpointInputJournal(identity);
+    const nativeCursor = isCursorTranscriptPath(payload.transcript_path);
+    const cwd = payload.cwd ?? process.cwd();
+    const key = { host, session_id: sessionId, cwd };
+    const generation = nativeCursor ? readContextGeneration(key) : void 0;
+    let verifyFile;
+    const recheck = async () => {
+      if (nativeCursor) {
+        if (!verifyFile) throw new CaptureVerificationError();
+        signal.throwIfAborted();
+        await recheckCaptureBinding(ctx, cwd, identity);
+        if (!contextGenerationMatches(key, generation)) throw new CheckpointRecoveryConflict();
+        await verifyFile();
+      }
+      await ensureCaptureAllowed(identity);
+    };
+    if (nativeCursor) {
+      releaseCapture = await inputs.lockCapture(signal);
+      signal.throwIfAborted();
+      await ensureCaptureAllowed(identity);
+    }
     const scope = gapScope(host, sessionId, payload.cwd ?? process.cwd(), ctx.config, routing);
     const acknowledge = await captureGapSnapshot(scope).catch(async (error40) => {
       await recordCaptureGap(
@@ -39854,25 +40142,34 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
       );
       throw error40;
     });
-    const inputs = new CheckpointInputJournal(identity);
     const pending = await inputs.pendingInputs();
     const journal = new CheckpointJournal(identity);
+    const receipt = await inputs.latestReceipt();
+    interrupted = !receipt && hasCaptureFloor(identity.captureBoundary) && (pending.length > 0 || await inputs.sessionHasPending() || (await journal.pending()).length > 0);
+    if (interrupted && (!routing.confirmedRoute || !identity.projectId || acknowledge || routing.hazard !== "none" || pending.length !== 1 || pending[0].base))
+      throw new CheckpointRecoveryConflict();
     if (!routing.confirmedRoute && (!routing.projectId || pending.length || (await journal.pending()).length))
       throw new CheckpointRecoveryConflict();
-    const receipt = await inputs.latestReceipt();
     const previousSources = [
       ...pending.map((item) => item.source),
       ...receipt ? [receipt.source] : []
     ];
+    const priorAttempt = nativeCursor && !receipt ? await inputs.restartAttempt() : null;
+    if (priorAttempt) previousSources.push(priorAttempt);
     const exchange = await readLastExchange(payload.transcript_path, sessionId, {
       previous: previousSources,
+      after: priorAttempt ?? (interrupted ? pending.at(-1).source : void 0),
       cursorStop: payload.cursorStop,
+      guardCursorFile: (assertCurrent) => {
+        verifyFile = assertCurrent;
+      },
       signal: AbortSignal.any([signal, AbortSignal.timeout(4e3)]),
       captured: (value) => {
         source = value;
       }
     }).catch(async (error40) => {
       if (error40 instanceof CaptureVerificationError && !acknowledge) {
+        if (await duplicateCursorCompletion(ctx, payload, routing).catch(() => false)) throw error40;
         await recordCaptureGap(
           scope,
           () => sampleCaptureFloor(payload.transcript_path ?? null),
@@ -39882,17 +40179,70 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
       throw error40;
     });
     if (!exchange || !source) {
+      if (priorAttempt) return { status: "unconfirmed", reason: "checkpoint_failed" };
       if (pending.length) throw new CheckpointRecoveryConflict();
       return { status: "skipped", reason: "no_owner_exchange" };
     }
     if (source.boundary !== identity.captureBoundary) throw new CheckpointRecoveryConflict();
-    await ensureCaptureAllowed(identity);
+    await recheck();
+    if (nativeCursor && !acknowledge) {
+      const digest2 = checkpointFingerprint(source);
+      if (pending.some((row) => checkpointFingerprint(row.source) === digest2))
+        return { status: "unconfirmed", reason: "checkpoint_failed" };
+      if (!pending.length && receipt && checkpointFingerprint(receipt.source) === digest2)
+        return receipt.uncertain ? { status: "unconfirmed", reason: "checkpoint_context_capacity" } : { status: "skipped", reason: "duplicate_checkpoint" };
+    }
+    if (interrupted) {
+      const first = pending[0];
+      const writes = await journal.pending();
+      const prior = writes[0];
+      const custom3 = prior?.request.metadata?.custom;
+      const text2 = exchange.user_message;
+      if (writes.length !== 1 || !prior || prior.request.expected_version !== 0 || prior.before !== null || checkpointFingerprint(custom3?.checkpoint_input_ids) !== checkpointFingerprint([first.id]) || custom3?.checkpoint_input_source !== void 0 && custom3.checkpoint_input_source !== JSON.stringify(first.source) || source.bytes - 1 <= first.source.bytes || first.source.event === source.event || exchange.user_messages || !/^new objective:/i.test(text2) || explicitOwnerSelection({ user_message: text2, previous: null })?.action !== "replace") throw new CheckpointRecoveryConflict();
+      const file2 = payload.transcript_path;
+      const current2 = source;
+      const key2 = { host, session_id: sessionId, cwd: scope.cwd };
+      const generation2 = readContextGeneration(key2);
+      const { floor, boundary, assertCurrent } = await restartCaptureFloor(file2, current2, payload.cursorStop);
+      const assertWritable = async () => {
+        signal.throwIfAborted();
+        await ensureCaptureAllowed(identity);
+        await recheckCaptureBinding(ctx, scope.cwd, identity);
+        if (hasCaptureGap(host, sessionId) || !contextGenerationMatches(key2, generation2) || !await inputs.isIsolatedFirstInput(first.id) || checkpointFingerprint(await inputs.pendingInputs()) !== checkpointFingerprint(pending) || checkpointFingerprint(await journal.pending()) !== checkpointFingerprint(writes)) throw new CheckpointRecoveryConflict();
+        await assertCurrent();
+        signal.throwIfAborted();
+      };
+      await assertWritable();
+      if (nativeCursor) await inputs.reserveRestart(current2);
+      const result2 = await writeSessionWorkingMemory(ctx.api, {
+        sessionId,
+        userId: identity.userId,
+        accountId: identity.accountId,
+        projectId: identity.projectId,
+        userMessage: text2,
+        agentMessage: "",
+        restart: "create-only",
+        signal,
+        assertWritable
+      });
+      await assertWritable();
+      const next = new CheckpointInputJournal({ ...identity, captureBoundary: boundary });
+      await next.confirm(
+        { documentId: result2.documentId, version: result2.version },
+        { ...current2, boundary },
+        []
+      );
+      await recordCaptureGap(scope, async () => floor, transcriptSessionId, true);
+      await ensureCaptureAllowed({ ...identity, captureBoundary: boundary });
+      return { status: "confirmed", reason: result2.status };
+    }
     if (acknowledge || needsFreshCheckpoint(identity.captureBoundary, receipt)) {
       if (!routing.confirmedRoute || pending.length || (await journal.pending()).length)
         throw new CheckpointRecoveryConflict();
       const text2 = exchange.user_message.trim();
       if (!explicitSessionCancellation(text2, null) && (isIgnorablePrompt(text2) || isDependentOwnerTurn(exchange.user_messages?.[0] ?? text2)))
         return { status: "unconfirmed", reason: "checkpoint_gap" };
+      if (nativeCursor) await inputs.reserveRestart(source);
       const result2 = await writeSessionWorkingMemory(ctx.api, {
         sessionId,
         userId: identity.userId,
@@ -39903,9 +40253,9 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
         agentMessage: exchange.agent_message,
         restart: true,
         signal,
-        assertWritable: () => ensureCaptureAllowed(identity)
+        assertWritable: recheck
       });
-      await ensureCaptureAllowed(identity);
+      await recheck();
       await inputs.confirm({ documentId: result2.documentId, version: result2.version }, source, []);
       await acknowledge?.();
       return hasCaptureGap(host, sessionId) ? { status: "unconfirmed", reason: "checkpoint_gap" } : { status: "confirmed", reason: result2.status };
@@ -39920,7 +40270,7 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
       journal,
       signal,
       verifiedInputIds: pending.map((item) => item.id),
-      assertWritable: () => ensureCaptureAllowed(identity),
+      assertWritable: recheck,
       inputs,
       source
     });
@@ -39928,6 +40278,10 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
     log(`working memory: ${result.status} (v${result.version})`);
     return { status: "confirmed", reason: result.status };
   } catch (err) {
+    if (interrupted) {
+      await isolateDeniedTurn(err, sessionId, routing.accountId, payload.transcript_path);
+      return { status: "unconfirmed", reason: "checkpoint_quarantined" };
+    }
     if (err instanceof ProtectedCheckpointError)
       return { status: "unconfirmed", reason: "checkpoint_protected" };
     if (err instanceof CaptureVerificationError)
@@ -39947,9 +40301,15 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal) {
       status: "unconfirmed",
       reason: err instanceof CheckpointRecoveryConflict ? "checkpoint_conflict" : "checkpoint_failed"
     };
+  } finally {
+    await releaseCapture?.().catch(() => {
+    });
   }
 }
 async function runStopHandler(payload, opts = {}) {
+  return runCaptureHandler(payload, opts, false);
+}
+async function runCaptureHandler(payload, opts, cursorEnd) {
   const started = Date.now();
   const limit = process.env.MEMLIN_LIGHT_WORKER === "1" ? 35e3 : 11500;
   const deadlineAt = Math.min(opts.deadlineAt ?? Infinity, started + limit);
@@ -39963,7 +40323,7 @@ async function runStopHandler(payload, opts = {}) {
   let result;
   let receipt;
   const cutoff = { status: "unconfirmed", reason: "deadline_exceeded" };
-  const gate = await enforceDoneMeansDeployed(
+  const gate = cursorEnd ? null : await enforceDoneMeansDeployed(
     payload,
     deadlineAt - Math.min(3e3, Math.max(0, (deadlineAt - started) / 3))
   );
@@ -39984,7 +40344,7 @@ async function runStopHandler(payload, opts = {}) {
       result = await withHookDeadline(
         (signal) => handleStop(payload, opts, {
           deadlineAt,
-          checkpointOnly: gate ? "done_gate" : void 0,
+          checkpointOnly: cursorEnd ? "cursor_session_end" : gate ? "done_gate" : void 0,
           signal: AbortSignal.any([signal, network.signal]),
           network,
           mark,
@@ -40007,7 +40367,7 @@ async function runStopHandler(payload, opts = {}) {
   }
   if (result.status === "unconfirmed") {
     process.stderr.write(
-      result.reason === "checkpoint_protected" ? "[memlin] The saved session memory is protected. It may be held for review, rejected, archived or superseded. Review its history or start a new session and restate the objective. No automatic overwrite was made.\n" : result.reason === "checkpoint_conflict" ? "[memlin] An earlier checkpoint conflicts with newer saved memory. The pending write is retained locally; newer memory was not overwritten.\n" : `[memlin] Session checkpoint was not confirmed saved (${result.reason}); do not assume this turn is available after compaction.
+      result.reason === "checkpoint_protected" ? "[memlin] The saved session memory is protected. It may be held for review, rejected, archived or superseded. Review its history or start a new session and restate the objective. No automatic overwrite was made.\n" : result.reason === "checkpoint_quarantined" ? "[memlin] The first checkpoint after a capture cutoff is unconfirmed. Pending work stays isolated locally. Start a new session and restate the objective.\n" : result.reason === "checkpoint_conflict" ? "[memlin] An earlier checkpoint conflicts with newer saved memory. The pending write is retained locally; newer memory was not overwritten.\n" : `[memlin] Session checkpoint was not confirmed saved (${result.reason}); do not assume this turn is available after compaction.
 `
     );
   }
@@ -40059,6 +40419,8 @@ async function handleStop(payload, opts, {
   const host = opts.urgentDecisionHost ?? process.env.MEMLIN_HOST ?? "claude-code";
   const failedGate = async (reason, routing2) => {
     if (stopSessionId) {
+      if (ctx && routing2 && await duplicateCursorCompletion(ctx, payload, routing2).catch(() => false))
+        return { status: "skipped", reason: "duplicate_checkpoint" };
       const config2 = ctx?.config ?? await readConfig();
       if (config2) {
         if (!ctx) applyWorkspaceOverlay(config2, await findWorkspaceBinding(cwd));
@@ -40089,6 +40451,8 @@ async function handleStop(payload, opts, {
   if (routing.lookupFailed && !readOnly) return failedGate("routing_unavailable");
   if (routing.hazard === "block") return { status: "skipped", reason: "binding_mismatch" };
   if (!routing.active) return { status: "skipped", reason: "inactive_workspace" };
+  if (checkpointOnly === "cursor_session_end" && (!routing.confirmedRoute || routing.hazard !== "none"))
+    return { status: "skipped", reason: "binding_mismatch" };
   const light = await ctx.api.lightStatus(routing.accountId, {
     maxRetries: 1,
     signal: AbortSignal.timeout(3500)
@@ -40107,7 +40471,8 @@ async function handleStop(payload, opts, {
     await markPrivateTranscript(stopSessionId, payload.transcript_path ?? null).catch(() => {
     });
   }
-  if (checkpointOnly && light?.active) return { status: "skipped", reason: checkpointOnly };
+  if (checkpointOnly && light?.active)
+    return { status: "skipped", reason: checkpointOnly === "cursor_session_end" ? "light_capture_disabled" : checkpointOnly };
   if (light?.active && !readOnly && hasCaptureGap(host, stopSessionId))
     return { status: "unconfirmed", reason: "checkpoint_gap" };
   if (light?.active && process.env.MEMLIN_LIGHT_WORKER !== "1") {
@@ -40125,7 +40490,7 @@ async function handleStop(payload, opts, {
   const checkpoint = readOnly ? { status: "skipped", reason: "read_only" } : await maybeUpsertWorkingMemory(ctx, payload, routing, host, signal);
   captureReceipt(checkpoint);
   mark("checkpoint");
-  if (checkpointOnly || recovering || signal.aborted || hasCaptureGap(host, stopSessionId))
+  if (checkpointOnly || recovering || checkpoint.reason === "checkpoint_quarantined" || signal.aborted || hasCaptureGap(host, stopSessionId))
     return checkpoint;
   const remaining = deadlineAt - Date.now();
   const optionalMs = Math.min(4e3, remaining - (opts.urgentDecisionHost ? 3850 : 800));
@@ -40178,7 +40543,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.2.123";
+  const version3 = "0.2.124";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {

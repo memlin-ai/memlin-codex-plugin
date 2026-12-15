@@ -42270,6 +42270,13 @@ var init_job_dispatch = __esm({
   }
 });
 
+// packages/shared/dist/inbox-triage-request.js
+var init_inbox_triage_request = __esm({
+  "packages/shared/dist/inbox-triage-request.js"() {
+    "use strict";
+  }
+});
+
 // packages/shared/dist/proposal-lifecycle.js
 var GOAL_CLOSE_AFTER_DAYS;
 var init_proposal_lifecycle = __esm({
@@ -49042,6 +49049,7 @@ var init_dist = __esm({
     init_model_price_promotion();
     init_update_feed();
     init_job_dispatch();
+    init_inbox_triage_request();
     init_proposal_lifecycle();
     init_model_lifecycle_parser();
     init_model_current_parser();
@@ -78755,11 +78763,16 @@ var TOOLS = [
   ...FILE_TOOLS,
   {
     name: "memlin_read_memory",
-    description: 'Read documents from Memlin for the current project. Filters by kind, scope, and status. Use kinds=["goal"] + statuses=["approved"] to load only sign-off-complete goals as context. Returns documents with current content and metadata. For kind=goal documents, the response also includes `criteria` (parsed success-criteria checklist) and `criteria_progress` ({checked, total}) so you can answer "what is left on this goal?" without re-parsing the markdown. A note saved by a Companion task also carries `task_origin` ({runId, state, verified, accepted, held, version, summary}): the task it was saved from, that task\'s final state and whether a person accepted the note. A note whose task has not completed is held as a proposal (status filter `proposed` shows it, `held: true`) and is not project knowledge yet.',
+    description: 'Read a bounded list of documents filtered by kind, scope and status. Lists may be truncated. For a project total use only view=project_note_counts on the bound project. Count only a complete response. An error leaves the total unknown. Use kinds=["goal"] + statuses=["approved"] to load only sign-off-complete goals as context. Returns documents with current content and metadata. For kind=goal documents, the response also includes `criteria` (parsed success-criteria checklist) and `criteria_progress` ({checked, total}) so you can answer "what is left on this goal?" without re-parsing the markdown. A note saved by a Companion task also carries `task_origin` ({runId, state, verified, accepted, held, version, summary}): the task it was saved from, that task\'s final state and whether a person accepted the note. A note whose task has not completed is held as a proposal (status filter `proposed` shows it, `held: true`) and is not project knowledge yet.',
     annotations: { readOnlyHint: true, destructiveHint: false },
     inputSchema: {
       type: "object",
       properties: {
+        view: {
+          type: "string",
+          enum: ["project_note_counts"],
+          description: "Use alone for counts of searchable project notes. The total includes background notes. Excludes session checkpoints, secured notes, personal and team documents. It does not measure what a particular query retrieved. Omit for the usual document list."
+        },
         kinds: {
           type: "array",
           items: { type: "string", enum: TOOL_SEARCHABLE_KINDS }
@@ -78856,7 +78869,7 @@ var TOOLS = [
   },
   {
     name: "memlin_search",
-    description: 'Search the current workspace across kinds, scoped by RLS. Three modes via the `mode` arg: `semantic` (default \u2014 cosine over text-embedding-3-small); `hybrid` (Reciprocal Rank Fusion over cosine + BM25, stronger on technical-jargon queries); `text` (ILIKE on title, no embeddings). Falls back to title ILIKE when no embedder is configured or the embedder errors. Provenance: a saved research document carries `source_currency` ({status, changed, checked, unchecked, unverified, reasons, changed_at, summary}), checked now through your own access. status `changed` (also `currency: "sources_changed"`) means a source it cites was edited, retracted or lost access since it was saved, so treat it as possibly out of date; `unchecked` means the source has no stored version to compare (web page, feed, Slack message, GitHub issue) and is not the same as `current`; `unverified` means the source is private to the author. A note saved by a Companion task carries `task_origin` (the task, its final state, whether a person accepted it). `provenance_summary` is one readable line covering both. A hit whose sources changed is still returned, below an otherwise equal hit. Notes held by an unfinished task are never returned.',
+    description: 'Ranked matches are a selection. Use memlin_read_memory with view=project_note_counts for project totals. Search the current workspace across kinds, scoped by RLS. Three modes via the `mode` arg: `semantic` (default \u2014 cosine over text-embedding-3-small); `hybrid` (Reciprocal Rank Fusion over cosine + BM25, stronger on technical-jargon queries); `text` (ILIKE on title, no embeddings). Falls back to title ILIKE when no embedder is configured or the embedder errors. Provenance: a saved research document carries `source_currency` ({status, changed, checked, unchecked, unverified, reasons, changed_at, summary}), checked now through your own access. status `changed` (also `currency: "sources_changed"`) means a source it cites was edited, retracted or lost access since it was saved, so treat it as possibly out of date; `unchecked` means the source has no stored version to compare (web page, feed, Slack message, GitHub issue) and is not the same as `current`; `unverified` means the source is private to the author. A note saved by a Companion task carries `task_origin` (the task, its final state, whether a person accepted it). `provenance_summary` is one readable line covering both. A hit whose sources changed is still returned, below an otherwise equal hit. Notes held by an unfinished task are never returned.',
     annotations: { readOnlyHint: true, destructiveHint: false },
     inputSchema: {
       type: "object",
@@ -78879,7 +78892,7 @@ var TOOLS = [
   },
   {
     name: "memlin_search_memory",
-    description: "Search saved memory. Runs memlin_search in hybrid mode (semantic cosine + BM25) and returns the same hits. On Pro, equivalent to memlin_search. On Memlin Light, results are scoped to the Light project's memory and plans; skills are never returned. Read a full note with memlin_get_document.",
+    description: "Search saved memory. Results are ranked and limited. Use memlin_read_memory with view=project_note_counts for project totals. Runs memlin_search in hybrid mode (semantic cosine + BM25) and returns the same hits. On Pro, equivalent to memlin_search. On Memlin Light, results are scoped to the Light project's memory and plans; skills are never returned. Read a full note with memlin_get_document.",
     annotations: { readOnlyHint: true, destructiveHint: false },
     inputSchema: {
       type: "object",
@@ -78898,7 +78911,7 @@ var TOOLS = [
   },
   {
     name: "memlin_get_document",
-    description: 'Fetch a single document by id with its current version content. Use after memlin_search to read full content. Provenance: a saved research document carries `source_currency` ({status, changed, checked, unchecked, unverified, reasons, changed_at, summary}), checked now through your own access. status `changed` (also `currency: "sources_changed"`) means a source it cites was edited, retracted or lost access since it was saved, so treat it as possibly out of date; `unchecked` means the source has no stored version to compare (web page, feed, Slack message, GitHub issue) and is not the same as `current`; `unverified` means the source is private to the author. A note saved by a Companion task carries `task_origin` (the task, its final state, whether a person accepted it). `provenance_summary` is one readable line covering both. For a research document the response also lists each changed source in `sources_changed` (which source, why, when) and the counts in `sources_checked`.',
+    description: 'Fetch a single document by id with its current version content. Use after search to read full content. Before reporting a number, match its subject, unit and time period in the cited version. Keep examples separate from governing rules. Provenance: a saved research document carries `source_currency` ({status, changed, checked, unchecked, unverified, reasons, changed_at, summary}), checked now through your own access. status `changed` (also `currency: "sources_changed"`) means a source it cites was edited, retracted or lost access since it was saved, so treat it as possibly out of date; `unchecked` means the source has no stored version to compare (web page, feed, Slack message, GitHub issue) and is not the same as `current`; `unverified` means the source is private to the author. A note saved by a Companion task carries `task_origin` (the task, its final state, whether a person accepted it). `provenance_summary` is one readable line covering both. For a research document the response also lists each changed source in `sources_changed` (which source, why, when) and the counts in `sources_checked`.',
     annotations: { readOnlyHint: true, destructiveHint: false },
     inputSchema: {
       type: "object",
@@ -83951,6 +83964,34 @@ var recallPolicyByAdmission = {
   background: "searchable_only",
   proposed: "held"
 };
+var NoteCountsArgs = external_exports.object({
+  view: external_exports.literal("project_note_counts"),
+  project_id: external_exports.string().uuid().optional()
+}).strict();
+async function readProjectNoteCounts(ctx, rawArgs, light) {
+  const args = NoteCountsArgs.parse(rawArgs);
+  const project = ctx.projectId;
+  if (!project || args.project_id && args.project_id !== project || light?.active && light.project_id !== project || ctx.audience === "external" || ctx.audience === "public") {
+    throw new Error("read_memory: note counts require the current connected project");
+  }
+  const { data, error: error40 } = await ctx.supabase.rpc("project_note_counts", {
+    p_account_id: ctx.accountId,
+    p_project_id: project
+  });
+  const counts = !error40 && Array.isArray(data) && data.length === 1 ? data[0] : null;
+  const total = counts?.searchable_notes;
+  const background = counts?.background_notes;
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(background) || background < 0 || total < background) {
+    throw new Error("read_memory: project note counts unavailable. The total is unknown.");
+  }
+  return {
+    view: args.view,
+    project_id: project,
+    complete: true,
+    searchable_notes: total,
+    background_notes: background
+  };
+}
 var ReadArgs = external_exports.object({
   kinds: external_exports.array(DocumentKindSchema).optional(),
   scopes: external_exports.array(DocumentScopeSchema).optional(),
@@ -84000,6 +84041,7 @@ async function readMemory(ctx, rawArgs) {
   }
   const { data, error: error40 } = await q2;
   if (error40) throw new Error(`read_memory: ${error40.message}`);
+  if (!Array.isArray(data)) throw new Error("read_memory: document list unavailable");
   const rows = light?.active ? (data ?? []).filter(
     (r2) => lightReadableKind(r2.kind) && isEligibleForRecall({
       id: r2.id,
@@ -84510,9 +84552,11 @@ async function labelHits(ctx, hits, rows) {
 async function searchRanked(ctx, args, limit2) {
   const projectId = await resolveProjectFilter(ctx, args.project_id);
   const mode = args.mode ?? "semantic";
-  if (mode === "hybrid" && ctx.embed) {
+  const embed2 = mode === "text" ? void 0 : ctx.embed;
+  const vec = embed2 ? await Promise.resolve().then(() => embed2(args.query)).catch(() => null) : null;
+  if (mode === "hybrid" && vec) {
+    let titleUnavailable = false;
     try {
-      const vec = await ctx.embed(args.query);
       const auditQuery = sanitizeAuditTask(args.query);
       const { data, error: error40 } = await ctx.supabase.rpc("search_documents_hybrid", {
         p_account_id: ctx.accountId,
@@ -84543,17 +84587,21 @@ async function searchRanked(ctx, args, limit2) {
         const eligible = await searchableRows(ctx, hits);
         if (eligible) {
           const ranked = await labelHits(ctx, hits, eligible);
-          const exact = await searchTextHits(ctx, args, limit2, projectId, true).catch(() => []);
-          const exactIds = new Set(exact.map((hit) => hit.id));
-          return [...exact, ...ranked.filter((hit) => !exactIds.has(hit.id))].slice(0, limit2);
+          const exact = await searchTextHits(ctx, args, limit2, projectId, true).catch(() => null);
+          if (exact) {
+            const exactIds = new Set(exact.map((hit) => hit.id));
+            return [...exact, ...ranked.filter((hit) => !exactIds.has(hit.id))].slice(0, limit2);
+          }
+          if (ranked.length) return ranked.slice(0, limit2);
+          titleUnavailable = true;
         }
       }
     } catch {
     }
+    if (titleUnavailable) throw incompleteSearch();
   }
-  if (mode !== "text" && ctx.embed) {
+  if (vec) {
     try {
-      const vec = await ctx.embed(args.query);
       const { data, error: error40 } = await ctx.supabase.rpc("search_documents", {
         p_account_id: ctx.accountId,
         p_project_id: projectId,
@@ -84579,12 +84627,20 @@ async function searchRanked(ctx, args, limit2) {
           source_url: null
         }));
         const eligible = await searchableRows(ctx, hits);
-        if (eligible) return labelHits(ctx, hits, eligible);
+        if (eligible) {
+          const ranked = await labelHits(ctx, hits, eligible);
+          if (mode === "semantic" || ranked.length) return ranked;
+        }
       }
     } catch {
     }
   }
-  return searchTextHits(ctx, args, limit2, projectId);
+  const fallback = await searchTextHits(ctx, args, limit2, projectId);
+  if (embed2 && !fallback.length) throw incompleteSearch();
+  return fallback;
+}
+function incompleteSearch() {
+  return new Error("search: incomplete lookup. No matches were verified. Retry before concluding that evidence is missing.");
 }
 async function searchTextHits(ctx, args, limit2, projectId, exactTitle = false) {
   let q2 = ctx.supabase.from("documents").select(
@@ -84596,8 +84652,9 @@ async function searchTextHits(ctx, args, limit2, projectId, exactTitle = false) 
   const personalScope = personalScopeOr(ctx);
   if (personalScope) q2 = q2.or(personalScope);
   if (args.kinds?.length) q2 = q2.in("kind", args.kinds);
-  const { data } = await q2;
-  const eligibleRows = (data ?? []).filter((row) => isSearchableRow(row, true)).slice(0, limit2);
+  const { data, error: error40 } = await q2;
+  if (error40 || !Array.isArray(data)) throw new Error("search: title lookup unavailable");
+  const eligibleRows = data.filter((row) => isSearchableRow(row, true)).slice(0, limit2);
   const textHits = eligibleRows.map((r2) => {
     const v2 = Array.isArray(r2.document_versions) ? r2.document_versions[0] : r2.document_versions;
     return {
@@ -87189,19 +87246,14 @@ function wantsClaimGuardrails(task) {
     task
   );
 }
-var BRAND_VOCAB = /\b(brand|branding|copy|copywriting|tagline|slogan|tone|voice|logo|colou?rs?|palette|typography|font|design|microcopy|headline|blog|email|newsletter|announcement|social|tweet|post|deck|slides?|website|homepage|hero|empty state|ui text|user[- ]facing)\b/i;
-var BRAND_DEMOTABLE_CATEGORIES = /* @__PURE__ */ new Set([
-  "bug",
-  "refactor",
-  "test",
-  "migration",
-  "infra",
-  "chore"
-]);
+var BRAND_VOCAB = /\b(brand(?:ing|ed)?|copywriting|taglines?|slogans?|tone of voice|logos?|colou?rs?|palettes?|typography|fonts?|visual design|microcopy|headlines?|blog|newsletters?|announcements?|social (media|posts?)|tweets?|decks?|slides?|website|home ?page|landing page|hero|empty state|marketing|user[- ]facing|customer[- ]facing|press release)\b/i;
+var WRITING_ACTION = /\b(write|rewrite|draft|compose|prepare|document|revise|edit|proofread|wording|tone|publish|translate|polish)\b/i;
+var WRITING_TARGET = /\b(emails?|posts?|messages?|repl(?:y|ies)|customers?|onboarding|support articles?|help (?:center|pages?)|release notes?|captions?|pitch|proposal|adverts?|ads?|public docs?)\b/i;
 function taskLooksBrandRelated(task) {
-  if (wantsClaimGuardrails(task)) return true;
   if (BRAND_VOCAB.test(task)) return true;
-  return !BRAND_DEMOTABLE_CATEGORIES.has(classifyTask(task));
+  if (WRITING_ACTION.test(task) && WRITING_TARGET.test(task)) return true;
+  if (/\bcopy\b(?![- ]on[- ]write)\s*(?:$|[?.!,]|for\b|on\b|in\b|to say\b)/i.test(task) || /\b(copy edits?|copy review|ad copy|sales copy|product copy|copy and (?:tone|layout|imagery))\b/i.test(task)) return true;
+  return taskLooksLikeUiWork(task.replace(/\b(tables?|components?|views?)\b/gi, " "));
 }
 async function assembleClaimGuardrails(ctx, projectId) {
   let query = ctx.supabase.from("documents").select(
@@ -87930,6 +87982,13 @@ var BUDGET_FLOOR = BUDGET_MICRO_TOKENS;
 var BUDGET_CEILING = BUDGET_DEEP_TOKENS;
 var PINNED_MAX_TOKENS = BUDGET_MICRO_TOKENS;
 var PINNED_BUDGET_FRACTION = 0.6;
+var MEMORY_COVERAGE = {
+  rule: "short_notes_v2",
+  max_notes: 4,
+  max_note_tokens: 300,
+  min_score_fraction: 0.75,
+  max_budget_fraction: 0.25
+};
 function inferBudget(task) {
   const trimmed = task.trim();
   const lower = trimmed.toLowerCase();
@@ -88361,6 +88420,7 @@ var RANKING_CONFIG_FINGERPRINT = createHash4("sha256").update(
     decay_profiles: DECAY_PROFILES,
     native_function_creation_age: NATIVE_FUNCTION_CREATION_AGE_RULE,
     memory_budget_passage: { rule: MEMORY_PASSAGE_RULE, max_chars: MEMORY_PASSAGE_MAX_CHARS },
+    memory_coverage: MEMORY_COVERAGE,
     bounded_memory_decay: {
       profile: BOUNDED_MEMORY_DECAY_PROFILE,
       full_curve_types: [...BOUNDED_DECAY_FULL_CURVE_TYPES].sort()
@@ -89592,6 +89652,7 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
         return assembleBrandGuidelines(ctx, {
           accountId: ctx.accountId,
           projectId,
+          mode: brandContextMode === "auto" && !taskLooksBrandRelated(baseTask) ? "pointer" : "full",
           activeComponentId: activeComponentId2,
           activeRepo: activeRepo2,
           componentInfoById
@@ -91539,7 +91600,40 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
     if (cost > allowance) pendingGoals = null;
     else used += cost;
   }
-  for (const c2 of budgetOrder) {
+  const reservedNotes = /* @__PURE__ */ new Map();
+  let reservedTokens = 0;
+  const reserveShortNotes = (index, cost, remaining) => {
+    const c2 = budgetOrder[index];
+    const tier = c2.authorityTier ?? AUTHORITY_TIER.HISTORICAL;
+    const limit2 = Math.floor(remaining * MEMORY_COVERAGE.max_budget_fraction);
+    if (cost > remaining || c2.kind !== "memory" || c2.similarity >= 1 || tier <= AUTHORITY_TIER.USER_CORRECTION || cost <= MEMORY_COVERAGE.max_note_tokens || cost <= remaining - limit2 || limit2 <= 0)
+      return;
+    const minimum = effectiveScore(c2) * sourcesChangedFactor(c2.id) * MEMORY_COVERAGE.min_score_fraction;
+    let reserved = 0;
+    const peers = /* @__PURE__ */ new Map();
+    let displaced = 0;
+    let spare = remaining - cost;
+    for (let i2 = index + 1; i2 < budgetOrder.length && peers.size < MEMORY_COVERAGE.max_notes; i2++) {
+      const next = budgetOrder[i2];
+      if (workingIncludedIds.has(next.id) || peers.has(next.id)) continue;
+      if (effectiveScore(next) * sourcesChangedFactor(next.id) < minimum) break;
+      const nextTier = next.authorityTier ?? AUTHORITY_TIER.HISTORICAL;
+      const text3 = bodyMap.get(next.id) ?? "";
+      const size = estimateTokens(text3);
+      if (next.kind !== "memory" || nextTier > tier || bodyVersionByDoc.get(next.id)?.number !== next.citation.version_number || size > MEMORY_COVERAGE.max_note_tokens || reserved + size > limit2 || !text3.trim()) {
+        if (next.similarity >= 1 || nextTier < tier) break;
+        continue;
+      }
+      if (size > spare) displaced++;
+      else spare -= size;
+      reserved += size;
+      peers.set(next.id, size);
+    }
+    if (displaced < 2) return;
+    for (const [id4, size] of peers) reservedNotes.set(id4, size);
+    reservedTokens = reserved;
+  };
+  for (const [index, c2] of budgetOrder.entries()) {
     if (workingIncludedIds.has(c2.id)) continue;
     let body = bodyMap.get(c2.id) ?? "";
     let passage;
@@ -91574,14 +91668,17 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
 
 ${body}`;
     let cost = estimateTokens(body);
-    if (c2.kind === "memory" && used + cost > maxTokens) {
+    reservedTokens -= reservedNotes.get(c2.id) ?? 0;
+    reservedNotes.delete(c2.id);
+    const remaining = maxTokens - used;
+    const selectPassage = (allowance) => {
       const version5 = bodyVersionByDoc.get(c2.id);
       if (version5?.number === resolvedVersionNumber) {
         const selected = selectMemoryPassage(
-          body,
+          bodyMap.get(c2.id) ?? "",
           searchTask,
           version5,
-          Math.min(MEMORY_PASSAGE_MAX_CHARS, Math.max(0, maxTokens - used) * 4)
+          Math.min(MEMORY_PASSAGE_MAX_CHARS, Math.max(0, allowance) * 4)
         );
         if (selected) {
           body = selected.body;
@@ -91590,8 +91687,16 @@ ${body}`;
           truncated = true;
         }
       }
+    };
+    if (c2.kind === "memory" && cost > remaining - reservedTokens)
+      selectPassage(remaining - reservedTokens);
+    if (!reservedTokens) {
+      reserveShortNotes(index, cost, remaining);
+      if (reservedTokens && cost > remaining - reservedTokens)
+        selectPassage(remaining - reservedTokens);
     }
-    if (!isPrimary && used + cost > maxTokens) {
+    const available = remaining - reservedTokens;
+    if (!isPrimary && cost > available) {
       truncated = true;
       excluded.add(c2.id);
       omittedCandidates.push({
@@ -91600,7 +91705,7 @@ ${body}`;
         title: c2.title,
         similarity: c2.similarity,
         reason: "budget_excluded",
-        detail: `estimated ${cost} tokens would exceed budget ${maxTokens}`,
+        detail: reservedTokens ? `estimated ${cost} tokens would exceed ${available} available after reserving ${reservedTokens} for short memories` : `estimated ${cost} tokens would exceed budget ${maxTokens}`,
         path: c2.citation.path
       });
       continue;
@@ -91691,7 +91796,7 @@ ${body}`;
   }
   const feedsWaitStartedAt = Date.now();
   const [
-    brandGuidelinesRaw,
+    brandGuidelines,
     featureContextRaw,
     claimGuardrails,
     architecture,
@@ -91707,11 +91812,6 @@ ${body}`;
     workspaceMembers
   ] = await awarenessFeeds;
   blockedMs.feeds_wait = Date.now() - feedsWaitStartedAt;
-  let brandGuidelines = brandGuidelinesRaw;
-  if (brandGuidelines) {
-    const demote = brandContextMode === "auto" && !taskLooksBrandRelated(baseTask);
-    brandGuidelines = demote ? { ...brandGuidelines, body: "", logo_urls: {}, mode: "pointer" } : { ...brandGuidelines, mode: "full" };
-  }
   const featureContext = demoteFeatureContext(featureContextRaw, baseTask);
   const collisionWarnings = buildCollisionWarnings(concurrentWork, activeComponentName, args.task);
   {
@@ -92466,6 +92566,7 @@ ${body}`;
       rerank_excerpt_mode: rerankExcerptMode,
       candidate_excerpt_chars: candidateExcerptChars,
       memory_budget_passage: MEMORY_PASSAGE_RULE,
+      memory_coverage: MEMORY_COVERAGE.rule,
       supersession_evidence: supersessionPolicy,
       supersession_evidence_read: supersessionRead,
       // Chain depth actually served: the deepest hop that yielded a tombstone,
@@ -92549,7 +92650,7 @@ ${body}`;
     brand_guidelines_id: brandGuidelines?.brand_guidelines_id ?? null,
     brand_guidelines_source: brandGuidelines?.source ?? null,
     // 'pointer' when brand_context_mode='auto' demoted the profile to a
-    // one-line note for this (code-shaped) task; 'full' otherwise.
+    // one-line note for this task; 'full' otherwise.
     brand_guidelines_mode: brandGuidelines?.mode ?? null,
     // Snapshot of the brand-guidelines version-at-resolve so replay can
     // detect drift on this slice too (it's the always-on context).
@@ -93041,7 +93142,7 @@ async function assembleBrandGuidelines(ctx, args) {
   }
   if (!merged) return null;
   const logoUrls = {};
-  const logos = merged.frontmatter.logos;
+  const logos = args.mode === "full" ? merged.frontmatter.logos : null;
   if (logos) {
     const slots = [
       ["primary_light", logos.primary_light?.storage_path],
@@ -93078,8 +93179,9 @@ ${content.trim()}`);
   const effectiveUpdatedAt = surfaceDoc?.updated_at ?? overrideDoc?.updated_at ?? parentDoc?.updated_at ?? (/* @__PURE__ */ new Date()).toISOString();
   return {
     brand_guidelines_id: effectiveId,
-    frontmatter: merged.frontmatter,
-    body,
+    mode: args.mode,
+    frontmatter: args.mode === "full" ? merged.frontmatter : { name: merged.frontmatter.name },
+    body: args.mode === "full" ? body : "",
     logo_urls: logoUrls,
     source,
     updated_at: effectiveUpdatedAt
@@ -97575,6 +97677,9 @@ async function callTool(ctx, name, args) {
   const light = await loadLightStatus(ctx.supabase, ctx.accountId);
   if (light?.active && !LIGHT_MCP_TOOLS.has(name))
     throw new Error(ctx.surface === "mcp" ? "light_read_only" : "light_upgrade_required");
+  if (name === "memlin_read_memory" && args && typeof args === "object" && "view" in args) {
+    return readProjectNoteCounts(ctx, args, light);
+  }
   const result = await dispatchTool(ctx, name, args);
   recordLightRecallAfterTool(ctx, name, result, light);
   if (name === "memlin_resolve_task" && args && typeof args === "object" && "task" in args) {
@@ -98786,7 +98891,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.123";
+  cachedAgentVersion = "0.2.124";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -102552,7 +102657,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.2.123";
+  const version5 = "0.2.124";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -102692,20 +102797,39 @@ function validateDocumentIndex(documents, projectId) {
     paths.add(folded);
   }
 }
-async function lockDocuments(root) {
+async function lockScopedDirectory(root, signal) {
+  if (!signal) return acquireScopedDirectory(root);
+  const candidate = await fs13.mkdtemp(path22.join(root, "pending-"));
+  const marker = process.pid + "." + crypto7.randomUUID();
+  try {
+    await fs13.writeFile(path22.join(candidate, marker), "", { flag: "wx", mode: 384 });
+    return await acquireScopedDirectory(root, { signal, candidate, marker });
+  } catch (error40) {
+    await fs13.unlink(path22.join(candidate, marker)).catch(() => {
+    });
+    await fs13.rmdir(candidate).catch(() => {
+    });
+    throw error40;
+  }
+}
+async function acquireScopedDirectory(root, capture) {
   const dir = path22.join(root, "write.lock");
-  const owner = path22.join(dir, process.pid + "." + crypto7.randomUUID());
+  const owner = path22.join(dir, capture?.marker ?? process.pid + "." + crypto7.randomUUID());
   const deadline = Date.now() + 5e3;
   for (; ; ) {
+    capture?.signal.throwIfAborted();
     try {
-      await fs13.mkdir(dir, { mode: 448 });
+      if (capture) await fs13.rename(capture.candidate, dir);
+      else await fs13.mkdir(dir, { mode: 448 });
       break;
     } catch (error40) {
-      if (error40.code !== "EEXIST") throw error40;
+      const code = error40.code;
+      if (code !== "EEXIST" && !(capture && (code === "ENOTEMPTY" || code === "EPERM"))) throw error40;
       if (Date.now() >= deadline) throw new Error("Document sync is busy. Retry shortly.");
       try {
         if (!(await fs13.lstat(dir)).isDirectory()) throw new Error("Unsafe document lock");
         const files = await fs13.readdir(dir);
+        if (capture && !files.length) await fs13.rmdir(dir);
         const file3 = files[0];
         if (files.length === 1 && file3 && /^\d+\.[a-f0-9-]{36}$/.test(file3)) {
           try {
@@ -102718,13 +102842,13 @@ async function lockDocuments(root) {
           }
         }
       } catch (e2) {
-        if (!missing(e2)) throw e2;
+        if (!missing(e2) && !(capture && e2.code === "ENOTEMPTY")) throw e2;
       }
       await new Promise((r2) => setTimeout(r2, 25));
     }
   }
   try {
-    await fs13.writeFile(owner, "", { flag: "wx", mode: 384 });
+    if (!capture) await fs13.writeFile(owner, "", { flag: "wx", mode: 384 });
   } catch (error40) {
     await fs13.rmdir(dir).catch(() => {
     });
@@ -102732,7 +102856,9 @@ async function lockDocuments(root) {
   }
   return async () => {
     await fs13.unlink(owner);
-    await fs13.rmdir(dir);
+    await fs13.rmdir(dir).catch((error40) => {
+      if (!capture || !missing(error40) && error40.code !== "ENOTEMPTY") throw error40;
+    });
   };
 }
 async function documentStore(scope, hostKind) {
@@ -102766,7 +102892,7 @@ async function documentStore(scope, hostKind) {
   };
   async function transaction(work) {
     await checkedDirectory(physical, true);
-    const release = await lockDocuments(physical);
+    const release = await lockScopedDirectory(physical);
     try {
       const state = await read2();
       const before = structuredClone(state.documents);
@@ -103107,6 +103233,59 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   constructor(identity, root = path23.join(os18.homedir(), ".config", "memlin", "checkpoint-inputs")) {
     super(identity, root);
   }
+  captureGuards() {
+    return this.directory + ".capture";
+  }
+  /** Serialize overlapping native lifecycle events only within this exact
+   * service, actor, account, project, session and privacy boundary. */
+  async lockCapture(signal) {
+    await this.safeDirectory(true);
+    const guards = this.captureGuards();
+    await fs14.mkdir(guards, { recursive: true, mode: 448 });
+    if (!(await fs14.lstat(guards)).isDirectory()) throw new CheckpointRecoveryConflict();
+    return lockScopedDirectory(guards, signal);
+  }
+  /** A fresh start cannot enter the ordinary replay queue. Retain just the
+   * last attempted prefix, never its text. The caller holds lockCapture and
+   * verifies any previous prefix against disk before advancing past it. */
+  async restartAttempt() {
+    const handle = await fs14.open(
+      path23.join(this.captureGuards(), "restart"),
+      constants4.O_RDONLY | constants4.O_NOFOLLOW | constants4.O_NONBLOCK
+    ).catch((error40) => {
+      if (error40.code !== "ENOENT") throw error40;
+      return null;
+    });
+    if (!handle) return null;
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.size > 1024) throw new CheckpointRecoveryConflict();
+      const value = JSON.parse(await handle.readFile("utf8"));
+      if (!validSource(value) || value.boundary !== this.identity.captureBoundary)
+        throw new CheckpointRecoveryConflict();
+      return value;
+    } finally {
+      await handle.close();
+    }
+  }
+  async reserveRestart(source) {
+    if (!validSource(source) || source.boundary !== this.identity.captureBoundary)
+      throw new CheckpointRecoveryConflict();
+    const prior = await this.restartAttempt();
+    if (prior && (source.bytes <= prior.bytes || prior.transcript !== source.transcript))
+      throw new CheckpointRecoveryConflict();
+    const target = path23.join(this.captureGuards(), "restart");
+    const temporary = target + "." + randomUUID9();
+    const handle = await fs14.open(temporary, "wx", 384);
+    try {
+      const { transcript, boundary, sha256, bytes, event } = source;
+      await handle.writeFile(JSON.stringify({ transcript, boundary, sha256, bytes, event }));
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await atomicRename(temporary, target);
+  }
   // The foreground hook has no server route yet. This digest-only index
   // tells it to bypass cached/daemon output, never which account to use.
   // Each route gets its own immutable entry. Only the scoped journal itself
@@ -103139,6 +103318,16 @@ var CheckpointInputJournal = class extends CheckpointJournal {
         return true;
     }
     return false;
+  }
+  /** Only an interrupted *first* create is eligible to move to a new
+   * namespace. A read anchor, another indexed route, a deferred decision,
+   * even an unfinished file means we cannot establish that narrow case. */
+  async isIsolatedFirstInput(id4) {
+    const index = this.indexDirectory();
+    if (!await this.safeDirectory(false) || !(await fs14.lstat(index)).isDirectory()) return false;
+    const scopes = await fs14.readdir(index);
+    const files = await fs14.readdir(this.directory);
+    return scopes.length === 1 && scopes[0] === path23.basename(this.directory) && files.length === 1 && files[0] === id4 + ".input";
   }
   async records(suffix) {
     if (!await this.safeDirectory(false)) return [];
@@ -104123,7 +104312,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.2.123"?.trim();
+  const env = "0.2.124"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -104436,7 +104625,7 @@ async function joinHookResolve(args, routing, guard) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.2.123",
+          plugin_version: "0.2.124",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }
