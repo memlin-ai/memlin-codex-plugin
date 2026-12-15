@@ -622,8 +622,8 @@ var init_parseUtil = __esm({
     init_errors();
     init_en();
     makeIssue = (params) => {
-      const { data, path: path22, errorMaps, issueData } = params;
-      const fullPath = [...path22, ...issueData.path || []];
+      const { data, path: path23, errorMaps, issueData } = params;
+      const fullPath = [...path23, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -931,11 +931,11 @@ var init_types = __esm({
     init_parseUtil();
     init_util();
     ParseInputLazyPath = class {
-      constructor(parent, value, path22, key) {
+      constructor(parent, value, path23, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path22;
+        this._path = path23;
         this._key = key;
       }
       get path() {
@@ -8041,7 +8041,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/.pnpm/gray-matter@4.0.3/node_modules/gray-matter/index.js"(exports2, module2) {
     "use strict";
-    var fs15 = __require("fs");
+    var fs16 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -8125,7 +8125,7 @@ var require_gray_matter = __commonJS({
       return stringify(file2, data, options2);
     };
     matter3.read = function(filepath, options2) {
-      const str2 = fs15.readFileSync(filepath, "utf8");
+      const str2 = fs16.readFileSync(filepath, "utf8");
       const file2 = matter3(str2, options2);
       file2.path = filepath;
       return file2;
@@ -8593,28 +8593,49 @@ var init_current_work = __esm({
 });
 
 // packages/shared/dist/conversation-context.js
+function isReferenceOnlyTurn(task) {
+  return REFERENCE_ONLY_TURN_PATTERNS.some((pattern) => pattern.test(task.trim()));
+}
+var STATUS_REQUEST, REFERENCE_ONLY_TURN_PATTERNS;
 var init_conversation_context = __esm({
   "packages/shared/dist/conversation-context.js"() {
     "use strict";
     init_goal_criteria();
     init_current_work();
+    STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|where (?:are we|did we leave off)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
+    REFERENCE_ONLY_TURN_PATTERNS = [
+      /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
+      /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:please\s+)?(continue|keep going|go on|go ahead|proceed|try again|one more time|tell me more)(?:\s+please)?\s*[?.!]*$/i,
+      /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(do|fix|change|update|ship|deploy|release|merge|apply|open|show|explain|expand|remove|delete|revert|retry|run|test|review|check)\s+(it|that|this|them|those|these|the same)(?:\s+please)?\s*[?.!]*$/i,
+      /^\s*(explain|show me|expand|elaborate)\s+(that|this|it|more)\s*[?.!]*$/i,
+      /^\s*(why|how|how so|where|when|which one|show me|more|and the tests)\s*[?.!]*$/i,
+      STATUS_REQUEST,
+      /^\s*(the (first|second|third|last|other) one|option\s+(one|two|three|[1-3]))\s*[?.!]*$/i
+    ];
   }
 });
 
 // packages/shared/dist/session-context.js
-var SourceHash, QuoteSource, PENDING_OWNER_TEXT_MAX, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema;
+var SourceHash, QuoteSource, Correction, PENDING_OWNER_TEXT_MAX, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema;
 var init_session_context = __esm({
   "packages/shared/dist/session-context.js"() {
     "use strict";
     init_zod();
+    init_conversation_context();
     SourceHash = external_exports.string().regex(/^[a-f0-9]{64}$/);
     QuoteSource = external_exports.union([external_exports.literal("current"), external_exports.number().int().min(0).max(2)]);
+    Correction = external_exports.string().min(3).max(240).refine(
+      (quote) => quote.length >= 12 || quote.trim() === quote && new RegExp("\\p{L}", "u").test(quote) && !/[\r\n?？]/u.test(quote) && !isReferenceOnlyTurn(quote) && !/^(?:stop|cancel it|thanks?|thx|hi|hello|approved|done|no (?:thanks?|problem|worries|idea))[!.]*$/i.test(
+        quote
+      ),
+      "short correction must be a substantive constraint"
+    );
     PENDING_OWNER_TEXT_MAX = 1200;
     SessionContextSchema = external_exports.object({
       format: external_exports.literal(1),
       objective: external_exports.string().min(12).max(600).nullable(),
       objective_source: SourceHash.nullable(),
-      corrections: external_exports.array(external_exports.string().min(12).max(240)).max(4),
+      corrections: external_exports.array(Correction).max(4),
       correction_sources: external_exports.array(SourceHash).max(4),
       last_message: SourceHash,
       uncertain: external_exports.boolean(),
@@ -8630,7 +8651,9 @@ var init_session_context = __esm({
     SessionContextCaptureRequestSchema = external_exports.object({
       project_id: external_exports.string().uuid().nullable(),
       user_message: external_exports.string().min(1).max(SESSION_CAPTURE_MESSAGE_MAX_CHARS),
-      previous: SessionContextSchema.nullable()
+      previous: SessionContextSchema.nullable(),
+      // Legacy clients reject correction quotes shorter than 12 characters.
+      short_corrections: external_exports.literal(true).optional()
     }).strict();
     SessionContextProposalSchema = external_exports.object({
       action: external_exports.enum(["retain", "replace", "clear"]),
@@ -8643,12 +8666,7 @@ var init_session_context = __esm({
       // Explicit acknowledgement prevents an older/incomplete extractor from
       // silently dropping the saved queue when it only reads the newest turn.
       processed_pending: external_exports.number().int().min(0).max(3).optional(),
-      corrections: external_exports.array(
-        external_exports.union([
-          external_exports.string().min(12).max(240),
-          external_exports.object({ quote: external_exports.string().min(12).max(240), source: QuoteSource }).strict()
-        ])
-      ).max(4)
+      corrections: external_exports.array(external_exports.union([Correction, external_exports.object({ quote: Correction, source: QuoteSource }).strict()])).max(4)
     }).strict();
   }
 });
@@ -9049,10 +9067,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path22) {
-  if (!path22)
+function getElementAtPath(obj, path23) {
+  if (!path23)
     return obj;
-  return path22.reduce((acc, key) => acc?.[key], obj);
+  return path23.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -9301,11 +9319,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path22, issues) {
+function prefixIssues(path23, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path22);
+    iss.path.unshift(path23);
     return iss;
   });
 }
@@ -9494,7 +9512,7 @@ function treeifyError(error40, _mapper) {
     return issue2.message;
   };
   const result = { errors: [] };
-  const processError = (error41, path22 = []) => {
+  const processError = (error41, path23 = []) => {
     var _a, _b;
     for (const issue2 of error41.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
@@ -9504,7 +9522,7 @@ function treeifyError(error40, _mapper) {
       } else if (issue2.code === "invalid_element") {
         processError({ issues: issue2.issues }, issue2.path);
       } else {
-        const fullpath = [...path22, ...issue2.path];
+        const fullpath = [...path23, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -9534,9 +9552,9 @@ function treeifyError(error40, _mapper) {
   processError(error40);
   return result;
 }
-function toDotPath(path22) {
+function toDotPath(path23) {
   const segs = [];
-  for (const seg of path22) {
+  for (const seg of path23) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -21330,19 +21348,19 @@ var init_context_engine = __esm({
           location: `linked_contexts.${index}`
         }))
       ];
-      references.forEach(({ ref, path: path22, location }) => {
+      references.forEach(({ ref, path: path23, location }) => {
         const identity = contextReferenceIdentityKey(ref);
         const prior = seen.get(identity);
         if (prior && prior.revision !== ref.revision) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: path22,
+            path: path23,
             message: `context ${identity} has conflicting revisions in ${prior.location} and ${location}`
           });
         } else if (prior && location.startsWith("linked_contexts.")) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
-            path: path22,
+            path: path23,
             message: `duplicate linked context ${identity}`
           });
         }
@@ -21656,11 +21674,11 @@ var init_context_engine = __esm({
             path: ["coverage", coverageIndex, "omitted_contexts", index, "context_ref"]
           }))
         ];
-        for (const { ref, path: path22 } of references) {
+        for (const { ref, path: path23 } of references) {
           if (!contextKeys.has(contextReferenceKey(ref))) {
             ctx.addIssue({
               code: external_exports.ZodIssueCode.custom,
-              path: path22,
+              path: path23,
               message: "provider coverage is outside the exact manifest contexts"
             });
           }
@@ -24417,10 +24435,10 @@ function validateFlowDefinitionSemantics(flow) {
       ],
       ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, path: `stages.${stageIndex}.bypass_target` }]
     ];
-    targets.forEach(({ target, path: path22 }) => {
+    targets.forEach(({ target, path: path23 }) => {
       if (!isReservedTarget(target) && !stageById.has(target)) {
         issues.push({
-          path: path22,
+          path: path23,
           code: "missing_transition_target",
           message: `transition target ${JSON.stringify(target)} does not exist`
         });
@@ -24450,7 +24468,7 @@ function validateFlowDefinitionSemantics(flow) {
   const visiting = /* @__PURE__ */ new Set();
   const visited = /* @__PURE__ */ new Set();
   let hasReachableEnd = false;
-  const visit = (stageId, path22, pathBounds) => {
+  const visit = (stageId, path23, pathBounds) => {
     reachable.add(stageId);
     if (visited.has(stageId)) return;
     visiting.add(stageId);
@@ -24466,7 +24484,7 @@ function validateFlowDefinitionSemantics(flow) {
         ...stage.default_transition === null ? [] : [{ target: stage.default_transition, bounded: false }],
         ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, bounded: false }]
       ];
-      const currentPath = [...path22, stageId];
+      const currentPath = [...path23, stageId];
       for (const edge of edges) {
         const { target } = edge;
         if (target === "$end") {
@@ -24513,18 +24531,18 @@ function validateFlowDefinitionSemantics(flow) {
   }
   return issues;
 }
-function validateRelativePackPath(path22) {
-  if (path22.startsWith("/") || path22.startsWith("\\")) return "path must be relative";
-  if (/^[A-Za-z]:/.test(path22) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path22)) {
+function validateRelativePackPath(path23) {
+  if (path23.startsWith("/") || path23.startsWith("\\")) return "path must be relative";
+  if (/^[A-Za-z]:/.test(path23) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path23)) {
     return "drive-qualified paths and URI schemes are not allowed";
   }
-  if (/[\u0000-\u001f\u007f]/.test(path22)) return "control characters are not allowed";
-  if (/%(?:2e|2f|5c)/i.test(path22)) return "encoded path traversal is not allowed";
-  if (path22.includes("\\")) return "path must use forward slashes";
-  if (path22.split("/").some((segment) => segment === ".." || segment === ".")) {
+  if (/[\u0000-\u001f\u007f]/.test(path23)) return "control characters are not allowed";
+  if (/%(?:2e|2f|5c)/i.test(path23)) return "encoded path traversal is not allowed";
+  if (path23.includes("\\")) return "path must use forward slashes";
+  if (path23.split("/").some((segment) => segment === ".." || segment === ".")) {
     return "path traversal and dot segments are not allowed";
   }
-  if (path22.split("/").some((segment) => segment.length === 0)) {
+  if (path23.split("/").some((segment) => segment.length === 0)) {
     return "path cannot contain empty segments";
   }
   return null;
@@ -24571,22 +24589,22 @@ function validateFlowPackManifestSemantics(manifest) {
       issues
     );
     role.independence.compare_against_roles.forEach((comparedRole, comparedIndex) => {
-      const path22 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
+      const path23 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
       if (comparedRole === role.id) {
         issues.push({
-          path: path22,
+          path: path23,
           code: "self_referential_model_independence",
           message: "a model role cannot require independence from itself"
         });
       } else if (!modelRolesById.has(comparedRole)) {
         issues.push({
-          path: path22,
+          path: path23,
           code: "missing_independence_model_role",
           message: `independence policy references undeclared model role ${JSON.stringify(comparedRole)}`
         });
       } else if (modelRolesById.get(comparedRole)?.independence !== null) {
         issues.push({
-          path: path22,
+          path: path23,
           code: "independence_reference_not_author",
           message: `independence policy must compare against an author role; ${JSON.stringify(comparedRole)} declares its own independence policy`
         });
@@ -25632,8 +25650,8 @@ var init_screen_manifest = __esm({
     ScreenIdSchema = external_exports.string().regex(SCREEN_ID_PATTERN, "Use lower-case letters, digits, dots, dashes or underscores.");
     text = (max) => external_exports.string().trim().min(1).max(max);
     ScreenRepoPathSchema = external_exports.string().min(1).max(L.pathChars).refine(
-      (path22) => !path22.startsWith("/") && !path22.includes("\\") && !path22.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
-      !/[\u0000-\u001f\u007f]/.test(path22),
+      (path23) => !path23.startsWith("/") && !path23.includes("\\") && !path23.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
+      !/[\u0000-\u001f\u007f]/.test(path23),
       "Use a path inside the repository."
     );
     ScreenEvidenceSchema = external_exports.object({
@@ -26573,7 +26591,7 @@ var init_workspace_binding = __esm({
 
 // apps/codex-plugin/src/hooks/session-start.ts
 import { spawn as spawn3 } from "node:child_process";
-import path21 from "node:path";
+import path22 from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // packages/plugin-core/dist/light-worker.js
@@ -27381,7 +27399,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.121";
+  cachedAgentVersion = "0.2.122";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -28792,8 +28810,8 @@ var MemlinApiClient = class {
     if (opts.severity) qs.set("severity", opts.severity);
     if (opts.limit) qs.set("limit", String(opts.limit));
     const query = qs.toString();
-    const path22 = `/feeds/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
-    return this.request("GET", path22, void 0, {
+    const path23 = `/feeds/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
+    return this.request("GET", path23, void 0, {
       accountId: opts.accountId,
       maxRetries: opts.maxRetries,
       requestTimeoutMs: opts.requestTimeoutMs
@@ -28951,7 +28969,7 @@ async function getApi(opts = {}) {
     overlay
   );
   const apiUrl = resolveServiceApiUrl(config2);
-  const level = await captureLevel(void 0, void 0, config2.account_id);
+  const level = await captureLevel(opts.sessionId, void 0, opts.captureAccountId ?? config2.account_id);
   const privateSession = level === "private";
   const readOnlySession = level === "read_only";
   const api = new MemlinApiClient({
@@ -29084,13 +29102,25 @@ import path14 from "node:path";
 // packages/plugin-core/dist/continuity.js
 init_dist();
 
+// packages/plugin-core/dist/checkpoint-journal.js
+init_dist();
+init_atomic_rename();
+import { constants as constants3, promises as fs10 } from "node:fs";
+import { createHash as createHash4, randomUUID as randomUUID7 } from "node:crypto";
+import os14 from "node:os";
+import path15 from "node:path";
+var MAX_OWNER_MESSAGES = Math.floor((SESSION_CAPTURE_MESSAGE_MAX_CHARS + 2) / 3);
+
+// packages/plugin-core/dist/continuity.js
+init_workspace_binding();
+
 // packages/plugin-core/dist/pending-bundle.js
 init_atomic_rename();
 import { spawn as spawn2 } from "node:child_process";
 import crypto5 from "node:crypto";
-import { promises as fs10 } from "node:fs";
-import path15 from "node:path";
-import os14 from "node:os";
+import { promises as fs11 } from "node:fs";
+import path16 from "node:path";
+import os15 from "node:os";
 var PENDING_BUNDLE_MAX_AGE_MS = 10 * 60 * 1e3;
 var PENDING_BUNDLE_PRUNE_AGE_MS = 24 * 60 * 60 * 1e3;
 
@@ -29098,27 +29128,27 @@ var PENDING_BUNDLE_PRUNE_AGE_MS = 24 * 60 * 60 * 1e3;
 var CONTINUITY_WINDOW_MS = 10 * 60 * 1e3;
 
 // packages/plugin-core/dist/project-resolver.js
-import { existsSync as existsSync2, promises as fs12, readdirSync as readdirSync2, readFileSync as readFileSync5, lstatSync } from "node:fs";
-import path17 from "node:path";
+import { existsSync as existsSync2, promises as fs13, readdirSync as readdirSync2, readFileSync as readFileSync5, lstatSync } from "node:fs";
+import path18 from "node:path";
 init_workspace_binding();
 
 // packages/plugin-core/dist/auto-bind.js
 init_workspace_binding();
-import { promises as fs11 } from "node:fs";
-import path16 from "node:path";
+import { promises as fs12 } from "node:fs";
+import path17 from "node:path";
 async function findWorkspaceRoot(cwd) {
-  let dir = path16.resolve(cwd);
+  let dir = path17.resolve(cwd);
   for (let i = 0; i < 64; i++) {
     try {
-      const stat = await fs11.stat(path16.join(dir, ".git"));
+      const stat = await fs12.stat(path17.join(dir, ".git"));
       if (stat.isDirectory() || stat.isFile()) return dir;
     } catch {
     }
-    const parent = path16.dirname(dir);
+    const parent = path17.dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
-  return path16.resolve(cwd);
+  return path17.resolve(cwd);
 }
 
 // packages/plugin-core/dist/project-resolver.js
@@ -29178,7 +29208,7 @@ async function resolveSessionHazard(api, cwd, configProjectId, fallbackAccountId
 async function companionAnswerFor(cwd) {
   let atRoot;
   try {
-    const canonical = (dir) => fs12.realpath(dir).catch(() => path17.resolve(dir));
+    const canonical = (dir) => fs13.realpath(dir).catch(() => path18.resolve(dir));
     const pinnedAt = async (dir) => {
       const found = await findWorkspaceBinding(dir);
       return found ? canonical(found.workspaceRoot) : null;
@@ -29198,7 +29228,7 @@ async function resolveSessionProject(api, cwd, configProjectId, host = resolveHo
   return await companionAnswerFor(cwd) ?? resolveProject(api, cwd, configProjectId);
 }
 async function resolveProject(api, cwd, configProjectId) {
-  const absCwd = path17.resolve(cwd);
+  const absCwd = path18.resolve(cwd);
   const remotes = detectGitRemotes(cwd);
   const hasGitRemote = remotes.length > 0;
   let serverFailure;
@@ -29258,9 +29288,9 @@ function readGitRemote(cwd) {
     return readFileSync5(file2, "utf8");
   };
   try {
-    let root = path17.resolve(cwd);
+    let root = path18.resolve(cwd);
     for (; ; ) {
-      const marker = path17.join(root, ".git");
+      const marker = path18.join(root, ".git");
       if (existsSync2(marker)) {
         const info = lstatSync(marker);
         if (info.isSymbolicLink()) return null;
@@ -29268,12 +29298,12 @@ function readGitRemote(cwd) {
         if (info.isFile()) {
           const match = /^gitdir:\s*(.+)$/m.exec(read(marker));
           if (!match) return null;
-          directory = path17.resolve(root, match[1].trim());
+          directory = path18.resolve(root, match[1].trim());
         }
-        const common2 = path17.join(directory, "commondir");
-        if (existsSync2(common2)) directory = path17.resolve(directory, read(common2).trim());
+        const common2 = path18.join(directory, "commondir");
+        if (existsSync2(common2)) directory = path18.resolve(directory, read(common2).trim());
         let origin = false;
-        for (const line of read(path17.join(directory, "config")).split(/\r?\n/)) {
+        for (const line of read(path18.join(directory, "config")).split(/\r?\n/)) {
           if (/^\s*\[/.test(line)) origin = /^\s*\[remote\s+"origin"\]\s*(?:[#;].*)?$/.test(line);
           else if (origin) {
             const match = /^\s*url\s*=\s*(.*?)\s*$/.exec(line);
@@ -29282,7 +29312,7 @@ function readGitRemote(cwd) {
         }
         return null;
       }
-      const parent = path17.dirname(root);
+      const parent = path18.dirname(root);
       if (parent === root) return null;
       root = parent;
     }
@@ -29303,8 +29333,8 @@ function detectGitRemotes(cwd) {
         continue;
       }
       scanned++;
-      const child = path17.join(cwd, entry.name);
-      if (!existsSync2(path17.join(child, ".git"))) continue;
+      const child = path18.join(cwd, entry.name);
+      if (!existsSync2(path18.join(child, ".git"))) continue;
       const remote = readGitRemote(child);
       if (remote && !out.includes(remote)) out.push(remote);
     }
@@ -29322,8 +29352,8 @@ function effectiveAccountId(input) {
 // packages/plugin-core/dist/agents-directive.js
 init_atomic_rename();
 import { execFile } from "node:child_process";
-import { promises as fs13 } from "node:fs";
-import path18 from "node:path";
+import { promises as fs14 } from "node:fs";
+import path19 from "node:path";
 var AGENTS_DIRECTIVE_START = "<!-- memlin:start -->";
 var AGENTS_DIRECTIVE_END = "<!-- memlin:end -->";
 var AGENTS_FILE = "AGENTS.md";
@@ -29355,7 +29385,7 @@ function git(cwd, args) {
 }
 async function write(file2, text2, mode) {
   const temporary = `${file2}.memlin-${process.pid}-${Date.now()}.tmp`;
-  const handle = await fs13.open(temporary, "wx", mode === void 0 ? 438 : 384);
+  const handle = await fs14.open(temporary, "wx", mode === void 0 ? 438 : 384);
   try {
     try {
       await handle.writeFile(text2, "utf8");
@@ -29365,7 +29395,7 @@ async function write(file2, text2, mode) {
     }
     await atomicRename(temporary, file2);
   } catch (error40) {
-    await fs13.rm(temporary, { force: true });
+    await fs14.rm(temporary, { force: true });
     throw error40;
   }
 }
@@ -29373,15 +29403,15 @@ async function ignoreLocally(root) {
   if (await git(root, ["check-ignore", "-q", "--", AGENTS_FILE]) !== null) return;
   const relative = await git(root, ["rev-parse", "--git-path", "info/exclude"]);
   if (!relative) return;
-  const exclude = path18.resolve(root, relative);
+  const exclude = path19.resolve(root, relative);
   let existing = "";
   try {
-    existing = await fs13.readFile(exclude, "utf8");
+    existing = await fs14.readFile(exclude, "utf8");
   } catch {
-    await fs13.mkdir(path18.dirname(exclude), { recursive: true });
+    await fs14.mkdir(path19.dirname(exclude), { recursive: true });
   }
   const separator = existing === "" || existing.endsWith("\n") ? "" : "\n";
-  await fs13.writeFile(exclude, `${existing}${separator}${IGNORE_RULE}`, "utf8");
+  await fs14.writeFile(exclude, `${existing}${separator}${IGNORE_RULE}`, "utf8");
 }
 function describeAgentsDirective(outcome) {
   switch (outcome) {
@@ -29399,11 +29429,11 @@ async function ensureAgentsDirective(cwd, options2 = {}) {
   try {
     const repository = await git(cwd, ["rev-parse", "--show-toplevel"]);
     const root = repository || cwd;
-    const file2 = path18.join(root, AGENTS_FILE);
+    const file2 = path19.join(root, AGENTS_FILE);
     const section = agentsDirectiveSection();
     let found = null;
     try {
-      found = await fs13.lstat(file2);
+      found = await fs14.lstat(file2);
     } catch (error40) {
       if (error40.code !== "ENOENT") return "unavailable";
     }
@@ -29414,7 +29444,7 @@ async function ensureAgentsDirective(cwd, options2 = {}) {
       return "created";
     }
     if (!found.isFile()) return "unavailable";
-    const existing = await fs13.readFile(file2, "utf8");
+    const existing = await fs14.readFile(file2, "utf8");
     const start = existing.indexOf(AGENTS_DIRECTIVE_START);
     const end = existing.indexOf(AGENTS_DIRECTIVE_END);
     const marked = start !== -1 && end > start;
@@ -29447,7 +29477,7 @@ async function ensureAgentsDirective(cwd, options2 = {}) {
 }
 
 // packages/plugin-core/dist/handoffs.js
-import { createHash as createHash4 } from "node:crypto";
+import { createHash as createHash5 } from "node:crypto";
 
 // packages/plugin-core/dist/session-feature.js
 init_dist();
@@ -29512,7 +29542,7 @@ async function acceptListedHandoff(api, handoff, opts) {
   if (!handoff || handoff.packet_truncated) return null;
   if (handoff.kind === "thought_handoff_v2") {
     const frozen = handoff.packet_markdown.split("\n").at(-1) ?? "";
-    if (createHash4("sha256").update(frozen, "utf8").digest("hex") !== handoff.context_bundle_id)
+    if (createHash5("sha256").update(frozen, "utf8").digest("hex") !== handoff.context_bundle_id)
       return null;
     try {
       const context = JSON.parse(frozen);
@@ -29575,18 +29605,18 @@ function renderWaitingHandoffs(waiting) {
 
 // packages/plugin-core/dist/heartbeat.js
 import crypto6 from "node:crypto";
-import { promises as fs14 } from "node:fs";
-import os15 from "node:os";
-import path19 from "node:path";
+import { promises as fs15 } from "node:fs";
+import os16 from "node:os";
+import path20 from "node:path";
 var DEFAULT_THROTTLE_MS = 6e4;
 var HEARTBEAT_REQUEST_TIMEOUT_MS = 750;
 function statePath(cwd, host) {
   const key = crypto6.createHash("sha256").update(cwd).digest("hex").slice(0, 16);
-  return path19.join(os15.tmpdir(), `memlin-${host}-heartbeat-${key}.json`);
+  return path20.join(os16.tmpdir(), `memlin-${host}-heartbeat-${key}.json`);
 }
 async function recentlySent(file2, throttleMs) {
   try {
-    const raw = await fs14.readFile(file2, "utf8");
+    const raw = await fs15.readFile(file2, "utf8");
     const parsed = JSON.parse(raw);
     return typeof parsed.sent_at === "number" && Date.now() - parsed.sent_at < throttleMs;
   } catch {
@@ -29620,7 +29650,7 @@ async function recordInstallHeartbeat(cwd, reason, opts = {}) {
           requestTimeoutMs: HEARTBEAT_REQUEST_TIMEOUT_MS,
           maxRetries: 0
         });
-        await fs14.writeFile(file2, JSON.stringify({ sent_at: Date.now(), reason, host }), "utf8");
+        await fs15.writeFile(file2, JSON.stringify({ sent_at: Date.now(), reason, host }), "utf8");
         log(`${host} activity recorded: ${reason}`);
       },
       HEARTBEAT_REQUEST_TIMEOUT_MS,
@@ -29638,17 +29668,17 @@ async function recordCodexActivity(cwd, reason, opts = {}) {
 
 // apps/codex-plugin/src/hook-io.ts
 import { readFileSync as readFileSync6 } from "node:fs";
-import os16 from "node:os";
-import path20 from "node:path";
+import os17 from "node:os";
+import path21 from "node:path";
 
 // packages/plugin-core/dist/plugin-runtime.js
 init_companion_client();
-import { createHash as createHash5, randomUUID as randomUUID7 } from "node:crypto";
+import { createHash as createHash6, randomUUID as randomUUID8 } from "node:crypto";
 var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version2 = "0.2.121";
+  const version2 = "0.2.122";
   return typeof version2 === "string" && VERSION.test(version2) ? version2 : null;
 }
 async function reportPluginRuntime(report) {
@@ -29667,7 +29697,7 @@ function reportPluginHookActivity(host, input, cwd) {
   const payload = input;
   const session = payload.session_id ?? payload.conversation_id ?? payload.conversationId;
   if (typeof session !== "string" || session.length === 0 || session.length > 256) return;
-  const instance = createHash5("sha256").update(JSON.stringify([host, cwd, session, version2])).digest("hex");
+  const instance = createHash6("sha256").update(JSON.stringify([host, cwd, session, version2])).digest("hex");
   void reportPluginRuntime({
     host,
     plugin_version: version2,
@@ -29678,14 +29708,14 @@ function reportPluginHookActivity(host, input, cwd) {
 }
 
 // apps/codex-plugin/src/hook-io.ts
-function pluginHooksStandDown(env = process.env, home = os16.homedir()) {
+function pluginHooksStandDown(env = process.env, home = os17.homedir()) {
   if (env.MEMLIN_HOOK_SOURCE === "config") return false;
   try {
     const marker = JSON.parse(
-      readFileSync6(path20.join(home, ".config", "memlin", "hooks", "codex", "installed.json"), "utf8")
+      readFileSync6(path21.join(home, ".config", "memlin", "hooks", "codex", "installed.json"), "utf8")
     );
     if (marker?.schemaVersion !== 1 || marker.verified !== true) return false;
-    if (typeof marker.file !== "string" || !path20.isAbsolute(marker.file)) return false;
+    if (typeof marker.file !== "string" || !path21.isAbsolute(marker.file)) return false;
     return /[/\\]\.config[/\\]memlin[/\\]hooks[/\\]codex[/\\]memlin-hook/.test(
       readFileSync6(marker.file, "utf8")
     );
@@ -29746,8 +29776,8 @@ function bindCodexSession(input) {
 }
 
 // apps/codex-plugin/src/hooks/session-start.ts
-var HOOK_DIR = path21.dirname(fileURLToPath3(import.meta.url));
-var PULL_PLANS_BIN = path21.resolve(HOOK_DIR, "../cli/pull-plans.js");
+var HOOK_DIR = path22.dirname(fileURLToPath3(import.meta.url));
+var PULL_PLANS_BIN = path22.resolve(HOOK_DIR, "../cli/pull-plans.js");
 function firePlanSync(cwd) {
   try {
     const child = spawn3(process.execPath, [PULL_PLANS_BIN], {
