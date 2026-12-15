@@ -8776,7 +8776,6 @@ var init_conversation_context = __esm({
   "packages/shared/dist/conversation-context.js"() {
     "use strict";
     init_goal_criteria();
-    init_constants();
     init_current_work();
     STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|what else is (?:left|remaining)|where (?:are we|did we leave off|does (?:this|it) stand)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
     REFERENCE_ONLY_TURN_PATTERNS = [
@@ -26047,6 +26046,13 @@ var init_project_screen_inventory = __esm({
   }
 });
 
+// packages/shared/dist/capture-candidates.js
+var init_capture_candidates = __esm({
+  "packages/shared/dist/capture-candidates.js"() {
+    "use strict";
+  }
+});
+
 // packages/shared/dist/index.js
 var init_dist = __esm({
   "packages/shared/dist/index.js"() {
@@ -26164,6 +26170,7 @@ var init_dist = __esm({
     init_native_workflow_task_connection();
     init_persona_evidence_files();
     init_project_screen_inventory();
+    init_capture_candidates();
   }
 });
 
@@ -26989,6 +26996,9 @@ var MemlinApiError = class extends Error {
   status;
   code;
 };
+function isAccessRefusal(error40) {
+  return error40 instanceof MemlinApiError && (error40.status === 401 || error40.status === 403);
+}
 function looksLikeHtml(text2) {
   const head = text2.slice(0, 512).trimStart().toLowerCase();
   return head.startsWith("<!doctype html") || head.startsWith("<html") || head.includes("<html") || head.startsWith("<") && /<\/(head|body|title|div|p)>/i.test(text2);
@@ -27023,6 +27033,7 @@ function statusOf(err) {
 function summarizeBackendFailure(err) {
   const message = err instanceof Error ? err.message : String(err ?? "");
   const status = statusOf(err);
+  if (status !== null && status >= 400 && status < 500) return null;
   if (ROUTING_PATTERN.test(message)) {
     const embedded = message.match(CLOUDFLARE_STATUS)?.[1];
     const code = embedded ?? (status !== null && status >= 500 ? String(status) : null);
@@ -27748,7 +27759,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.124";
+  cachedAgentVersion = "0.2.125";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -28678,6 +28689,7 @@ var MemlinApiClient = class {
     }
     if (terminal) return;
     if (opts.signal?.aborted) throw postError ?? opts.signal.reason;
+    if (isAccessRefusal(postError)) throw postError;
     if (postError instanceof MemlinApiError && (postError.status === 404 || postError.status === 405 || postError.status === 501)) {
       throw postError;
     }
@@ -28716,6 +28728,7 @@ var MemlinApiClient = class {
         }
         replayError = void 0;
       } catch (error40) {
+        if (isAccessRefusal(error40)) throw error40;
         replayError = error40;
         const retryable = !(error40 instanceof MemlinApiError) || error40.status === 408 || error40.status === 429 || error40.status >= 500;
         if (!retryable) {
@@ -29519,6 +29532,7 @@ async function resolveProject(api, cwd, configProjectId) {
   const hasGitRemote = remotes.length > 0;
   let serverFailure;
   let lookupFailed = false;
+  let lookupDenied = false;
   try {
     const result = await api.resolveProject({
       // Primary remote (back-compat with the single-remote server path).
@@ -29540,6 +29554,7 @@ async function resolveProject(api, cwd, configProjectId) {
     }
   } catch (e) {
     lookupFailed = true;
+    lookupDenied = isAccessRefusal(e);
     serverFailure = summarizeBackendFailure(e) ?? void 0;
   }
   if (configProjectId) {
@@ -29552,7 +29567,8 @@ async function resolveProject(api, cwd, configProjectId) {
         reason: "config",
         hasGitRemote,
         server_failure: serverFailure,
-        ...lookupFailed ? { lookup_failed: true } : {}
+        ...lookupFailed ? { lookup_failed: true } : {},
+        ...lookupDenied ? { lookup_denied: true } : {}
       };
     }
   }
@@ -31647,14 +31663,15 @@ async function evaluateOnlineGuardrails(payload, recordAudit, signal) {
 // packages/plugin-core/dist/state.js
 import { constants as constants3, promises as fs13 } from "node:fs";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
-init_atomic_rename();
 import path23 from "node:path";
 import os18 from "node:os";
 import crypto6 from "node:crypto";
+init_atomic_rename();
 var STATE_FILE = path23.join(os18.homedir(), ".config", "memlin", "state.json");
 var LOCK_DIR = `${STATE_FILE}.lock`;
 
 // packages/plugin-core/dist/continuity.js
+init_dist();
 init_dist();
 
 // packages/plugin-core/dist/checkpoint-journal.js
@@ -31694,7 +31711,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version2 = "0.2.124";
+  const version2 = "0.2.125";
   return typeof version2 === "string" && VERSION.test(version2) ? version2 : null;
 }
 async function reportPluginRuntime(report) {

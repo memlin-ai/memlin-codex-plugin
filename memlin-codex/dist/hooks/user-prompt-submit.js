@@ -8455,7 +8455,7 @@ var init_current_work = __esm({
 
 // packages/shared/dist/conversation-context.js
 function isStatusRequest(task) {
-  return STATUS_REQUEST.test(task);
+  return STATUS_REQUEST.test(task) || FOLLOW_UP_STATUS.test(task.trim());
 }
 function isSessionCancellation(task) {
   return /^(?:stop(?: this task)?|cancel (?:it|this task))[.!]*$/i.test(task.trim());
@@ -8463,14 +8463,20 @@ function isSessionCancellation(task) {
 function isReferenceOnlyTurn(task) {
   return REFERENCE_ONLY_TURN_PATTERNS.some((pattern) => pattern.test(task.trim()));
 }
-var STATUS_REQUEST, REFERENCE_ONLY_TURN_PATTERNS;
+function needsSessionRecall(task) {
+  const text2 = task.trim();
+  return isReferenceOnlyTurn(text2) || FOLLOW_UP_STATUS.test(text2) || FOLLOW_UP_ALL.test(text2) || FOLLOW_UP_IF_OPEN.test(text2);
+}
+var STATUS_REQUEST, FOLLOW_UP_STATUS, FOLLOW_UP_ALL, FOLLOW_UP_IF_OPEN, REFERENCE_ONLY_TURN_PATTERNS;
 var init_conversation_context = __esm({
   "packages/shared/dist/conversation-context.js"() {
     "use strict";
     init_goal_criteria();
-    init_constants();
     init_current_work();
     STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|what else is (?:left|remaining)|where (?:are we|did we leave off|does (?:this|it) stand)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
+    FOLLOW_UP_STATUS = /^what(?: is|['’]?s)? next then(?: please)?[?.!]*$/i;
+    FOLLOW_UP_ALL = /^(?:(?:yes|ok|okay)[,;:]?\s+)?(?:please\s+)?(?:continue|proceed)(?:\s+with)?\s+all(?:\s+of\s+(?:it|this|that|them))?(?:\s+please)?[?.!]*$/i;
+    FOLLOW_UP_IF_OPEN = /^if (?:it(?: is|['’]?s)|it remains) (?:still )?open,? (?:then )?(?:please )?(?:continue|keep going|proceed)(?: please)?[?.!]*$/i;
     REFERENCE_ONLY_TURN_PATTERNS = [
       /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:please\s+)?(continue|keep going|go on|go ahead|proceed|try again|one more time|tell me more)(?:\s+please)?\s*[?.!]*$/i,
@@ -26049,6 +26055,13 @@ var init_project_screen_inventory = __esm({
   }
 });
 
+// packages/shared/dist/capture-candidates.js
+var init_capture_candidates = __esm({
+  "packages/shared/dist/capture-candidates.js"() {
+    "use strict";
+  }
+});
+
 // packages/shared/dist/index.js
 var init_dist = __esm({
   "packages/shared/dist/index.js"() {
@@ -26166,6 +26179,7 @@ var init_dist = __esm({
     init_native_workflow_task_connection();
     init_persona_evidence_files();
     init_project_screen_inventory();
+    init_capture_candidates();
   }
 });
 
@@ -26991,6 +27005,9 @@ var MemlinApiError = class extends Error {
   status;
   code;
 };
+function isAccessRefusal(error40) {
+  return error40 instanceof MemlinApiError && (error40.status === 401 || error40.status === 403);
+}
 function looksLikeHtml(text2) {
   const head = text2.slice(0, 512).trimStart().toLowerCase();
   return head.startsWith("<!doctype html") || head.startsWith("<html") || head.includes("<html") || head.startsWith("<") && /<\/(head|body|title|div|p)>/i.test(text2);
@@ -27521,6 +27538,26 @@ function contextGenerationMatches(identity, generation2) {
   const current2 = readContextGeneration(identity);
   return current2 !== null && generation2 !== null && current2 === (generation2 ?? INITIAL_CONTEXT_GENERATION);
 }
+function accessIdentity(key) {
+  return { cwd: key, host: "resolve-access-v1" };
+}
+function readResolveAccess(scope) {
+  if (!scope.sessionId) return void 0;
+  const key = createHash("sha256").update(JSON.stringify([
+    scope.serviceUrl,
+    scope.userId,
+    scope.accountId,
+    scope.projectId,
+    scope.sessionId,
+    scope.captureBoundary ?? null,
+    scope.host,
+    scope.cwd
+  ])).digest("hex");
+  return { key, generation: readContextGeneration(accessIdentity(key)) };
+}
+function resolveAccessCurrent(access) {
+  return access === void 0 || !!access && /^[a-f0-9]{64}$/.test(access.key) && !!access.generation && contextGenerationMatches(accessIdentity(access.key), access.generation);
+}
 
 // packages/plugin-core/dist/capture-gap.js
 var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. If the task is unclear, ask the owner to restate it. Do not repeat memlin_resolve_task. Only after confirming the account and project, use permitted project-scoped Memlin reads to check the current overview, feature ownership, affected functions and exceptions. Report access denials.";
@@ -27888,7 +27925,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.124";
+  cachedAgentVersion = "0.2.125";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -28818,6 +28855,7 @@ var MemlinApiClient = class {
     }
     if (terminal) return;
     if (opts.signal?.aborted) throw postError ?? opts.signal.reason;
+    if (isAccessRefusal(postError)) throw postError;
     if (postError instanceof MemlinApiError && (postError.status === 404 || postError.status === 405 || postError.status === 501)) {
       throw postError;
     }
@@ -28856,6 +28894,7 @@ var MemlinApiClient = class {
         }
         replayError = void 0;
       } catch (error40) {
+        if (isAccessRefusal(error40)) throw error40;
         replayError = error40;
         const retryable = !(error40 instanceof MemlinApiError) || error40.status === 408 || error40.status === 429 || error40.status >= 500;
         if (!retryable) {
@@ -29642,7 +29681,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.2.124";
+  const version3 = "0.2.125";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
@@ -29730,10 +29769,10 @@ function readActiveHookInput() {
 // packages/plugin-core/dist/state.js
 import { constants as constants3, promises as fs10 } from "node:fs";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
-init_atomic_rename();
 import path14 from "node:path";
 import os14 from "node:os";
 import crypto4 from "node:crypto";
+init_atomic_rename();
 var STATE_FILE = path14.join(os14.homedir(), ".config", "memlin", "state.json");
 function missing(error40) {
   return error40?.code === "ENOENT";
@@ -29886,7 +29925,7 @@ function cacheLastResolve(state, entry) {
 async function recordLastResolve(entry) {
   try {
     await updateState((state) => {
-      cacheLastResolve(state, entry);
+      if (resolveAccessCurrent(entry.access)) cacheLastResolve(state, entry);
     });
   } catch {
   }
@@ -29896,7 +29935,7 @@ async function markLastResolveDelivered(input) {
   try {
     await updateState((state) => {
       const entry = getLastResolveForSession(state, input.sessionId);
-      if (entry?.audit_id !== input.auditId || entry.host !== input.host || entry.cwd !== input.cwd) {
+      if (entry?.audit_id !== input.auditId || entry.host !== input.host || entry.cwd !== input.cwd || !resolveAccessCurrent(entry.access)) {
         return;
       }
       entry.delivered = true;
@@ -29951,6 +29990,7 @@ function hasPendingDeployWaiter(sessionId) {
 }
 
 // packages/plugin-core/dist/continuity.js
+init_dist();
 init_dist();
 
 // packages/plugin-core/dist/checkpoint-journal.js
@@ -30124,7 +30164,7 @@ function restoreOwnerMessages(joined, lengths) {
 function validSource(value) {
   return value && ["transcript", "boundary", "sha256", "event"].every(
     (key) => typeof value[key] === "string" && /^[a-f0-9]{64}$/.test(value[key])
-  ) && Number.isSafeInteger(value.bytes) && value.bytes > 0;
+  ) && Number.isSafeInteger(value.bytes) && value.bytes > 0 && (value.ownerStart === void 0 || value.ownerStart === null || Number.isSafeInteger(value.ownerStart) && value.ownerStart >= 0 && value.ownerStart < value.bytes);
 }
 function validVersion(value) {
   return value && typeof value.documentId === "string" && value.documentId.length > 0 && Number.isSafeInteger(value.version) && value.version > 0;
@@ -30401,7 +30441,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       fresh: true
     };
   }
-  async confirm(version3, source, ids, followers = [], uncertain = false) {
+  async confirm(version3, source, ids, followers = [], uncertain = false, acknowledgeWrite) {
     if (!validVersion(version3) || !validSource(source))
       throw new Error("Invalid checkpoint input confirmation");
     const receiptId = await this.save(
@@ -30423,6 +30463,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       }).catch((error40) => {
         if (error40.code !== "EEXIST") throw error40;
       });
+    await acknowledgeWrite?.();
     for (const id of ids) {
       if (!/^[a-f0-9]{64}$/.test(id)) throw new Error("Invalid checkpoint input acknowledgement");
       await fs11.unlink(path16.join(this.directory, `${id}.input`)).catch((error40) => {
@@ -30618,17 +30659,19 @@ async function takePendingBundle(cwd, host, match) {
     if (boundary === void 0 && hasCaptureFloor(match.captureBoundary)) return null;
     if (!await sameCaptureBoundary(match.sessionId, boundary)) return null;
   }
-  return contextGenerationMatches(identity, selected.bundle.context_generation) ? selected.bundle : null;
+  return resolveAccessCurrent(selected.bundle.access) && contextGenerationMatches(identity, selected.bundle.context_generation) ? selected.bundle : null;
 }
 var DEFAULT_RESOLVE_BUDGET_MS = 6e3;
+var CLAUDE_CHECKPOINT_CUTOFF_MS = 7400;
 function resolveBudgetMs(defaultMs = DEFAULT_RESOLVE_BUDGET_MS) {
   const v = Number(process.env.MEMLIN_RESOLVE_BUDGET_MS);
   const fallback = Number.isFinite(defaultMs) && defaultMs >= 1e3 ? Math.floor(defaultMs) : DEFAULT_RESOLVE_BUDGET_MS;
   return Number.isFinite(v) && v >= 1e3 ? Math.floor(v) : fallback;
 }
 async function runResolveWithBudget(opts) {
-  const budget = opts.budgetMs ?? resolveBudgetMs();
+  let budget = opts.budgetMs ?? resolveBudgetMs();
   const started = Date.now();
+  const startupMs = performance.now();
   const task = hookResolveTask(opts.task);
   const generation2 = readContextGeneration({
     cwd: opts.cwd,
@@ -30663,6 +30706,7 @@ async function runResolveWithBudget(opts) {
   }
   const nonce = crypto5.randomUUID();
   const clipped = task !== opts.task.trim();
+  const reserve = opts.host === "claude-code" && opts.claudeCheckpointReserve && opts.sessionId && !level && opts.budgetMs === void 0 && !process.env.MEMLIN_RESOLVE_BUDGET_MS ? Math.max(0, Math.floor(CLAUDE_CHECKPOINT_CUTOFF_MS - startupMs) - budget) : 0;
   const outputFile = (level || clipped ? canonicalPendingBundlePathFor : pendingBundlePathFor)(
     opts.cwd,
     opts.host,
@@ -30686,7 +30730,9 @@ async function runResolveWithBudget(opts) {
           // row when the deadline was missed.
           MEMLIN_RESOLVE_OUT: outputFile,
           MEMLIN_RESOLVE_NONCE: nonce,
+          MEMLIN_CLAUDE_FRAME_BYTES: String(opts.claudeFrameBytes ?? ""),
           MEMLIN_RESOLVE_INLINE_UNTIL: String(started + budget),
+          MEMLIN_CHECKPOINT_RESERVE_MS: String(reserve),
           MEMLIN_RESOLVE_TASK_CLIPPED: clipped ? "1" : "0",
           MEMLIN_RESOLVE_CAPTURE_LEVEL: level ?? "",
           // The identity the claim below matches on. Without it the child
@@ -30705,7 +30751,7 @@ async function runResolveWithBudget(opts) {
         // Detached + no shared stdio: when the caller stops waiting, the
         // child owns its own lifetime and finishes in the background.
         detached: true,
-        stdio: level ? ["ignore", "ignore", "ignore", "ipc"] : "ignore"
+        stdio: level || reserve ? ["ignore", "ignore", "ignore", "ipc"] : "ignore"
       });
     } catch {
       resolve({ bundle: null, stillRunning: false });
@@ -30719,7 +30765,7 @@ async function runResolveWithBudget(opts) {
         if (settled || !b || message.nonce !== nonce || !b.inline_only || b.stale || b.audit_id || b.task !== task || b.host !== opts.host || b.cwd !== opts.cwd || b.session_id !== (opts.sessionId ?? null) || b.context_generation !== generation2 || b.capture_boundary !== boundary || typeof b.rendered !== "string" || !b.rendered.trim())
           return;
         claimInFlight = (async () => {
-          if (await hookCaptureLevel(opts.cwd, opts.sessionId) !== level || opts.sessionId && !await sameCaptureBoundary(opts.sessionId, boundary) || !contextGenerationMatches(b, generation2) || Date.now() - started >= budget)
+          if (await hookCaptureLevel(opts.cwd, opts.sessionId) !== level || opts.sessionId && !await sameCaptureBoundary(opts.sessionId, boundary) || !resolveAccessCurrent(b.access) || !contextGenerationMatches(b, generation2) || Date.now() - started >= budget)
             return null;
           return b;
         })().catch(() => null);
@@ -30752,8 +30798,7 @@ async function runResolveWithBudget(opts) {
       resolve({ bundle, stillRunning: false });
       return true;
     };
-    const remaining = Math.max(0, budget - (Date.now() - started));
-    const timer = setTimeout(() => {
+    const onDeadline = () => {
       if (settled) return;
       clearInterval(bundlePoll);
       if (level) {
@@ -30765,12 +30810,24 @@ async function runResolveWithBudget(opts) {
       void claimBundle().then(async (bundle) => {
         if (settled) return;
         settled = true;
+        if (child.connected) child.disconnect();
         child.unref();
         if (!bundle && opts.sessionId && !await sameCaptureBoundary(opts.sessionId, boundary))
           return resolve(incomplete());
         resolve(bundle ? { bundle, stillRunning: false } : { bundle: null, stillRunning: true });
       });
-    }, remaining);
+    };
+    const remaining = () => Math.max(0, started + budget - Date.now());
+    let timer = setTimeout(onDeadline, remaining());
+    if (reserve) {
+      child.once("message", (message) => {
+        if (settled || message !== nonce || !remaining()) return;
+        budget += reserve;
+        clearTimeout(timer);
+        timer = setTimeout(onDeadline, remaining());
+        if (child.connected) child.disconnect();
+      });
+    }
     const bundlePoll = setInterval(() => {
       if (!settled) void settleFromBundle();
     }, 40);
@@ -30792,22 +30849,11 @@ async function runResolveWithBudget(opts) {
       settled = true;
       clearTimeout(timer);
       clearInterval(bundlePoll);
+      if (child.connected) child.disconnect();
+      child.unref();
       resolve({ bundle: null, stillRunning: false });
     });
   });
-}
-function buildLateDeliveryEnvelope(bundle, opts = {}) {
-  if (bundle.hook_render?.complete === false) return buildInlineDeliveryEnvelope(bundle);
-  return [
-    "<memlin-late-context>",
-    "# PREVIOUS prompt context: background only, not fresh instructions for this turn.",
-    ...bundle.stale ? ["# STALE fallback; backend unavailable."] : [],
-    opts.currentResolvePending ? "# The current prompt resolve is already in flight; do not invoke memlin_resolve_task again." : "# invoke memlin_resolve_task if this turn needs fresh context.",
-    "# Targeted search/read remain available.",
-    "",
-    bundle.rendered,
-    "</memlin-late-context>"
-  ].join("\n");
 }
 function buildPendingContextEnvelope() {
   return [
@@ -30819,6 +30865,19 @@ function buildPendingContextEnvelope() {
     `# ${COMPACT_RECALL_GUIDANCE}`,
     "</memlin-context-pending>"
   ].join("\n");
+}
+function buildNoContextLine(reason, exitCode) {
+  const text2 = {
+    no_prompt: "the host passed the hook no readable prompt. Call memlin_resolve_task if this task needs project context.",
+    ignorable_prompt: "not resolved for a greeting, acknowledgement or host command.",
+    signed_out: "Memlin is signed out on this machine. Tell the user to sign in through Companion or run `memlin login`.",
+    account_refused: "Memlin refused this workspace for the signed-in account. Run `memlin status` for the reason.",
+    resolve_pending: `the resolve is still running. Do not duplicate it. Verify this session\u2019s current objective, corrections and required policy before resuming. ${COMPACT_RECALL_GUIDANCE}`,
+    resolve_empty: `no bundle arrived. Check the active project first. ${COMPACT_RECALL_GUIDANCE}`,
+    resolve_failed: `the resolve failed${typeof exitCode === "number" ? ` (exit ${exitCode})` : ""}. Tell the user Memlin context did not load. ${COMPACT_RECALL_GUIDANCE}`
+  };
+  return `<memlin-no-context reason="${reason}">Memlin injected no project context for this prompt: ${text2[reason]}</memlin-no-context>
+`;
 }
 function buildProgressiveDeliveryEnvelope(phase, rendered, hookResolveRef, semanticStatus = "pending") {
   const phaseLine = phase === "hot" ? semanticStatus === "failed" ? "# FAST ONLY: honor required/pinned context; semantic enrichment failed." : "# FAST: honor required/pinned context; semantic enrichment follows." : "# ENRICHMENT: documents delivered in FAST are omitted.";
@@ -30914,7 +30973,7 @@ function isIgnorablePrompt(prompt) {
   return IGNORABLE_PROMPT_PATTERNS.some((re) => re.test(trimmed));
 }
 function isContinuation(prompt, cwd, host, last, sessionId) {
-  if (last.host !== host) return false;
+  if (last.host !== host || !resolveAccessCurrent(last.access)) return false;
   if ((sessionId ?? null) !== (last.session_id ?? null)) return false;
   if (!contextGenerationMatches({ cwd, host, session_id: sessionId }, last.context_generation))
     return false;
@@ -36915,10 +36974,10 @@ async function checkpointDeliveryState(identity) {
     receipt
   };
 }
-async function needsCheckpointRecovery(cwd, sessionId) {
+async function checkpointHookState(cwd, sessionId) {
   try {
     const config2 = await readConfig();
-    if (!config2) return false;
+    if (!config2) return "none";
     const overlay = await findWorkspaceBinding(cwd);
     applyWorkspaceOverlay(config2, overlay);
     const identity = {
@@ -36930,28 +36989,43 @@ async function needsCheckpointRecovery(cwd, sessionId) {
       captureBoundary: await currentCaptureBoundary(sessionId)
     };
     const inputs = new CheckpointInputJournal(identity);
-    if (await inputs.sessionHasPending()) return true;
-    return !!overlay && !await checkpointDeliveryState(identity);
+    if (await inputs.sessionHasPending()) return "recovery";
+    if (!overlay) return "none";
+    const state = await checkpointDeliveryState(identity);
+    if (!state) return "recovery";
+    return state.receipt ? "current" : "none";
   } catch {
-    return true;
+    return "recovery";
   }
 }
-async function localCheckpointKey(cwd, sessionId) {
-  if (!sessionId || hasCaptureGap(process.env.MEMLIN_HOST ?? "claude-code", sessionId)) return null;
+async function needsCheckpointRecovery(cwd, sessionId) {
+  return await checkpointHookState(cwd, sessionId) === "recovery";
+}
+async function localCheckpointKey(cwd, sessionId, host = process.env.MEMLIN_HOST ?? "claude-code") {
+  if (!sessionId || hasCaptureGap(host, sessionId)) return null;
   const config2 = await readConfig();
   const overlay = await findWorkspaceBinding(cwd);
   if (!config2 || !overlay?.binding.project_id) return null;
   if (await captureLevel(sessionId, Date.now(), overlay.binding.account_id)) return null;
   await getIdentityBoundAccessToken(config2);
   applyWorkspaceOverlay(config2, overlay);
-  return (await checkpointDeliveryState({
+  const scope = {
     serviceUrl: resolveServiceApiUrl(config2),
     userId: config2.user_id,
     accountId: config2.account_id,
     projectId: overlay.binding.project_id,
     sessionId,
     captureBoundary: await currentCaptureBoundary(sessionId)
-  }))?.key ?? null;
+  };
+  const key = (await checkpointDeliveryState(scope))?.key;
+  if (!key) return null;
+  const access = readResolveAccess({ ...scope, cwd, host });
+  if (!access?.generation) return null;
+  if (access.generation !== INITIAL_CONTEXT_GENERATION) {
+    const last = getLastResolveForSession(await readState(), sessionId);
+    if (last?.access?.key !== access.key || last.access.generation !== access.generation) return null;
+  }
+  return key;
 }
 
 // packages/plugin-core/dist/private-command.js
@@ -37201,60 +37275,6 @@ async function emitClaimedPhase(args) {
   }
   return true;
 }
-async function emitPriorLatePhase(started, input, cwd, beganAt) {
-  if (generation !== "initial") return false;
-  const late2 = await companionReserveLateResolveDelivery(
-    {
-      ...waitRequest(started, input, 0),
-      owner: "hook",
-      request_id: randomUUID11()
-    },
-    { timeoutMs: 500 }
-  );
-  if (late2?.status !== "reserved" || !late2.reservation_token || !late2.phase || late2.phase.type !== "full" || !late2.source) {
-    return false;
-  }
-  const completedAt = Date.parse(late2.phase.completed_at);
-  const context = buildLateDeliveryEnvelope(
-    {
-      resolve_id: late2.source.resolve_id,
-      turn_id: late2.source.turn_id,
-      trace_id: late2.phase.trace_id,
-      task: "",
-      cwd,
-      host: late2.source.host,
-      session_id: late2.source.session_id,
-      rendered: late2.phase.rendered ?? "",
-      audit_id: late2.phase.audit_id,
-      completed_at: Number.isFinite(completedAt) ? completedAt : Date.now(),
-      latency_ms: late2.phase.timing_ms ?? 0,
-      deadline_ms: CODEX_RESOLVE_BUDGET_MAX_MS
-    },
-    { currentResolvePending: true }
-  );
-  const bounded = boundAdditionalContextForHook(context, {
-    maxBytes: CODEX_ADDITIONAL_CONTEXT_MAX_BYTES,
-    label: "late"
-  });
-  const phase = bounded.capped ? {
-    ...late2.phase,
-    required_core_complete: false,
-    output_capped: true,
-    visible_document_ids: []
-  } : late2.phase;
-  return emitClaimedPhase({
-    identity: late2.source,
-    reservation: {
-      ...late2,
-      reservation_token: late2.reservation_token,
-      phase
-    },
-    beganAt,
-    context: bounded.context,
-    systemMessage: "",
-    fallbackPath: "companion-late"
-  });
-}
 function phaseContext(phase) {
   if (phase.type === "failed") return buildResolveFailedEnvelope(phase.error ?? void 0);
   return buildProgressiveDeliveryEnvelope(phase.type, phase.rendered ?? "", phase.hook_resolve_ref);
@@ -37302,7 +37322,7 @@ async function runCompanionPath(mode, input, prompt, cwd, beganAt, systemMessage
     session_id: input.session_id ?? null,
     turn_id: input.turn_id,
     join_only: mode === "full",
-    plugin_version: "0.2.124",
+    plugin_version: "0.2.125",
     deadline_at: new Date(beganAt + CODEX_RESOLVE_BUDGET_MAX_MS).toISOString(),
     workspace_signals: { cwd }
   };
@@ -37369,7 +37389,7 @@ async function runCompanionPath(mode, input, prompt, cwd, beganAt, systemMessage
       return "handled";
     }
     if (phase2?.type === "failed") {
-      if (await emitUndeliveredHot(started, input, beganAt, systemMessage, "failed"))
+      if (phase2.error?.retryable !== false && await emitUndeliveredHot(started, input, beganAt, systemMessage, "failed"))
         return "handled";
       await emitReservedPhase({
         started,
@@ -37383,7 +37403,6 @@ async function runCompanionPath(mode, input, prompt, cwd, beganAt, systemMessage
     }
     if (await emitUndeliveredHot(started, input, beganAt, systemMessage, "pending"))
       return "handled";
-    if (await emitPriorLatePhase(started, input, cwd, beganAt)) return "handled";
     await reportDelivery(started, input, "host_timeout", beganAt, "", null);
     return "handled";
   }
@@ -37478,7 +37497,8 @@ async function main() {
     turnId: input.turn_id ?? null,
     budgetMs
   });
-  if (sessionId && (hasCaptureFloor(boundary) || await needsCheckpointRecovery(cwd, sessionId).catch(() => true))) {
+  const checkpoint = sessionId ? await checkpointHookState(cwd, sessionId) : "none";
+  if (sessionId && (hasCaptureFloor(boundary) || checkpoint === "recovery")) {
     if (mode === "full") return;
     const budget = Math.max(100, CODEX_RESOLVE_BUDGET_MAX_MS - (Date.now() - beganAt));
     const outcome2 = await runDetached(budget).catch(() => null);
@@ -37495,7 +37515,7 @@ async function main() {
       await emitAdditionalContext(INCOMPLETE_CHECKPOINT_CONTEXT);
       return;
     }
-    await emitFallbackBundle(bundle, buildInlineDeliveryEnvelope(bundle), "inline", "");
+    await emitFallbackBundle(bundle, "");
     return;
   }
   if (mode === "hot") await runRemoteSessionHook(input, "codex", "prompt");
@@ -37542,7 +37562,7 @@ async function main() {
     }
   } catch {
   }
-  const recoverSession = !!sessionId && CONTINUATION_PATTERNS.some((re) => re.test(prompt.trim()));
+  const recoverSession = !!sessionId && (checkpoint === "current" || needsSessionRecall(prompt));
   const foregroundOnly = recoverSession || hookResolveTask(prompt) !== prompt.trim() || !!await hookCaptureLevel(cwd, sessionId).catch(() => true);
   if (mode === "full") {
     if (!foregroundOnly) await runCompanionPath("full", input, prompt, cwd, beganAt, "");
@@ -37557,17 +37577,12 @@ async function main() {
     exitHook(0);
     return;
   }
-  const lateBundle = sessionId && !foregroundOnly ? await takePendingBundle(cwd, "codex", { sessionId }) : null;
+  if (sessionId && !foregroundOnly) await takePendingBundle(cwd, "codex", { sessionId });
   const deadline = recoverSession ? CODEX_RESOLVE_BUDGET_MAX_MS : CODEX_HOT_HOOK_BUDGET_MS;
   const fallbackBudget = Math.max(100, deadline - (Date.now() - beganAt) - 100);
   const outcome = await runDetached(Math.min(fallbackBudget, CODEX_RESOLVE_BUDGET_MS));
   if (outcome.bundle?.rendered) {
-    await emitFallbackBundle(
-      outcome.bundle,
-      buildInlineDeliveryEnvelope(outcome.bundle),
-      "inline",
-      scribeSystemMessage
-    );
+    await emitFallbackBundle(outcome.bundle, scribeSystemMessage);
     return;
   }
   if (recoverSession) {
@@ -37577,30 +37592,20 @@ async function main() {
     );
     return;
   }
-  if (lateBundle?.checkpoint_key && !lateBundle.stale && lateBundle.checkpoint_key === await localCheckpointKey(cwd, sessionId).catch(() => null)) {
-    await emitFallbackBundle(
-      lateBundle,
-      buildLateDeliveryEnvelope(lateBundle, {
-        currentResolvePending: outcome.stillRunning
-      }),
-      "late",
-      scribeSystemMessage
-    );
-    return;
-  }
   if (outcome.stillRunning) {
-    await emitAdditionalContext(buildPendingContextEnvelope(), scribeSystemMessage);
+    await emitAdditionalContext(buildNoContextLine("resolve_pending"), scribeSystemMessage);
     return;
   }
   if (scribeSystemMessage) await emitAdditionalContext("", scribeSystemMessage);
   exitHook(0);
 }
-async function emitFallbackBundle(bundle, envelope, label, systemMessage) {
-  const maxBytes = label === "inline" && !bundle.stale && bundle.checkpoint_key && (bundle.hook_render?.scoped_recovery || bundle.hook_render?.checkpoint) ? CODEX_CHECKPOINT_CONTEXT_MAX_BYTES : CODEX_ADDITIONAL_CONTEXT_MAX_BYTES;
-  const bounded = boundAdditionalContextForHook(envelope, { maxBytes, label });
+async function emitFallbackBundle(bundle, systemMessage) {
+  const envelope = buildInlineDeliveryEnvelope(bundle);
+  const maxBytes = !bundle.stale && bundle.checkpoint_key && (bundle.hook_render?.scoped_recovery || bundle.hook_render?.checkpoint) ? CODEX_CHECKPOINT_CONTEXT_MAX_BYTES : CODEX_ADDITIONAL_CONTEXT_MAX_BYTES;
+  const bounded = boundAdditionalContextForHook(envelope, { maxBytes, label: "inline" });
   const live = !bundle.stale && bundle.hook_render?.complete !== false;
   const compact = compactInlineEnvelope(bundle.rendered);
-  const fitsCompact = label === "inline" && live && Buffer.byteLength(compact) <= maxBytes;
+  const fitsCompact = live && Buffer.byteLength(compact) <= maxBytes;
   const delivered = !bounded.capped || fitsCompact;
   const context = !bounded.capped ? bounded.context : fitsCompact ? compact : "<memlin-context-incomplete>Memlin context exceeds this hook\u2019s capacity. No checkpoint or policy was delivered. Call memlin_resolve_task for the current task before continuing.</memlin-context-incomplete>";
   const emitted = await emitAdditionalContext(context, systemMessage, maxBytes);
