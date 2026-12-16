@@ -42163,7 +42163,7 @@ var init_current_work = __esm({
   }
 });
 
-// packages/shared/dist/conversation-context.js
+// packages/shared/dist/owner-turns.js
 function isStatusRequest(task) {
   return STATUS_REQUEST.test(task) || FOLLOW_UP_STATUS.test(task.trim());
 }
@@ -42177,6 +42177,131 @@ function needsSessionRecall(task) {
   const text3 = task.trim();
   return isReferenceOnlyTurn(text3) || FOLLOW_UP_STATUS.test(text3) || FOLLOW_UP_ALL.test(text3) || FOLLOW_UP_IF_OPEN.test(text3);
 }
+var STATUS_REQUEST, FOLLOW_UP_STATUS, FOLLOW_UP_ALL, FOLLOW_UP_IF_OPEN, REFERENCE_ONLY_TURN_PATTERNS;
+var init_owner_turns = __esm({
+  "packages/shared/dist/owner-turns.js"() {
+    "use strict";
+    STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|what else is (?:left|remaining)|where (?:are we|did we leave off|does (?:this|it) stand)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
+    FOLLOW_UP_STATUS = /^what(?: is|['’]?s)? next then(?: please)?[?.!]*$/i;
+    FOLLOW_UP_ALL = /^(?:(?:yes|ok|okay)[,;:]?\s+)?(?:please\s+)?(?:continue|proceed)(?:\s+with)?\s+all(?:\s+of\s+(?:it|this|that|them))?(?:\s+please)?[?.!]*$/i;
+    FOLLOW_UP_IF_OPEN = /^if (?:it(?: is|['’]?s)|it remains) (?:still )?open,? (?:then )?(?:please )?(?:continue|keep going|proceed)(?: please)?[?.!]*$/i;
+    REFERENCE_ONLY_TURN_PATTERNS = [
+      /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
+      /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:please\s+)?(continue|keep going|go on|go ahead|proceed|try again|one more time|tell me more)(?:\s+please)?\s*[?.!]*$/i,
+      /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(do|fix|change|update|ship|deploy|release|merge|apply|open|show|explain|expand|remove|delete|revert|retry|run|test|review|check)\s+(it|that|this|them|those|these|the same)(?:\s+please)?\s*[?.!]*$/i,
+      /^\s*(explain|show me|expand|elaborate)\s+(that|this|it|more)\s*[?.!]*$/i,
+      /^\s*(why|how|how so|where|when|which one|show me|more|and the tests)\s*[?.!]*$/i,
+      STATUS_REQUEST,
+      /^\s*continue with (?:that|this|the same) (?:fix|task|work)\s*[?.!]*$/i,
+      /^\s*(?:(?:yes|ok|okay|sure)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:go ahead and )?(?:continue|proceed|keep going|go on)(?:\s+(?:with|on)\s+(?:it|that|this|them|the same)(?:\s+(?:fix|task|work))?)?(?:\s+please)?\s*[?.!]*$/i,
+      /^\s*(the (first|second|third|last|other) one|option\s+(one|two|three|[1-3]))\s*[?.!]*$/i
+    ];
+  }
+});
+
+// packages/shared/dist/session-context.js
+function renderOwnerCorrections(quotes) {
+  return quotes.map((quote2) => "> " + quote2.replace(/^#/gm, "\\#").replace(/\n/g, "\n> ")).join("\n");
+}
+function sessionCorrectionsFit(quotes) {
+  return quotes.length <= MAX_CORRECTION_SOURCES && renderOwnerCorrections(quotes).length <= OWNER_CORRECTIONS_MAX_CHARS;
+}
+function isRestrictionBody(message) {
+  if (message.length > 240 || /[\r\n\u2028\u2029]/.test(message)) return false;
+  return message.split(/(?<=[.!]) +/).every((part) => RESTRICTION.test(part));
+}
+function isWholeConstraint(message) {
+  if (isRestrictionBody(message)) return true;
+  if (message.length > 240) return false;
+  const label = OWNER_LABEL.exec(message);
+  return !!label && label[1].toLowerCase().startsWith("correction") && isRestrictionBody(message.slice(label[0].length)) && !redactSecretShapes(message).changed;
+}
+function restrictionThenReference(body) {
+  const clauses = body.split(/(?<=[.!]) +/);
+  const last = clauses.pop();
+  return clauses.length > 0 && isReferenceOnlyTurn(last) && clauses.every((c2) => RESTRICTION.test(c2));
+}
+function isSessionConstraintTurn(message) {
+  return isWholeConstraint(message.trim()) || WITHDRAW_CORRECTION.test(message.trim()) && !/[\r\n\u2028\u2029]/.test(message.trim());
+}
+function isDependentOwnerTurn(message) {
+  const text3 = message.trim();
+  const body = text3.replace(/^(?:new objective|objective|new task|task|goal):[ \t]*/i, "");
+  return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || restrictionThenReference(body) || isReferenceOnlyTurn(body);
+}
+function explicitSessionCancellation(ownerMessage, previous) {
+  const quote2 = ownerMessage.trim();
+  if (!isSessionCancellation(quote2)) return null;
+  return {
+    action: "clear",
+    quote: quote2,
+    quote_source: "current",
+    corrections: [],
+    processed_pending: previous?.pending_messages.length ?? 0
+  };
+}
+var SourceHash, QuoteSource, Correction, PENDING_OWNER_TEXT_MAX, MAX_CORRECTION_SOURCES, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema, OWNER_LABEL, WITHDRAW_CORRECTION, RESTRICTION;
+var init_session_context = __esm({
+  "packages/shared/dist/session-context.js"() {
+    "use strict";
+    init_zod();
+    init_constants();
+    init_redact();
+    init_owner_turns();
+    SourceHash = external_exports.string().regex(/^[a-f0-9]{64}$/);
+    QuoteSource = external_exports.union([external_exports.literal("current"), external_exports.number().int().min(0).max(2)]);
+    Correction = external_exports.string().min(3).max(240).refine(
+      (quote2) => quote2.length >= 12 || quote2.trim() === quote2 && new RegExp("\\p{L}", "u").test(quote2) && !/[\r\n?？]/u.test(quote2) && !isReferenceOnlyTurn(quote2) && !/^(?:stop|cancel it|thanks?|thx|hi|hello|approved|done|no (?:thanks?|problem|worries|idea))[!.]*$/i.test(
+        quote2
+      ),
+      "short correction must be a substantive constraint"
+    );
+    PENDING_OWNER_TEXT_MAX = 1200;
+    MAX_CORRECTION_SOURCES = 24;
+    SessionContextSchema = external_exports.object({
+      format: external_exports.literal(1),
+      objective: external_exports.string().min(12).max(600).nullable(),
+      objective_source: SourceHash.nullable(),
+      corrections: external_exports.array(Correction).max(MAX_CORRECTION_SOURCES),
+      correction_sources: external_exports.array(SourceHash).max(MAX_CORRECTION_SOURCES),
+      last_message: SourceHash,
+      uncertain: external_exports.boolean(),
+      pending_messages: external_exports.array(external_exports.string().min(1).max(1e3)).max(3).default([]),
+      pending_sources: external_exports.array(SourceHash).max(3).default([]),
+      pending_overflow: external_exports.boolean().default(false)
+    }).strict().refine(
+      (s2) => s2.objective === null === (s2.objective_source === null) && s2.corrections.length === s2.correction_sources.length && (s2.corrections.length <= 4 || sessionCorrectionsFit(s2.corrections)) && s2.pending_messages.length === s2.pending_sources.length && s2.pending_messages.reduce((sum, message) => sum + message.length, 0) <= PENDING_OWNER_TEXT_MAX && (s2.uncertain || !s2.pending_messages.length && !s2.pending_overflow),
+      "capture source mismatch"
+    );
+    SESSION_CAPTURE_MESSAGE_MAX_CHARS = 32e3;
+    SESSION_CAPTURE_REQUEST_MAX_BYTES = 256 * 1024;
+    SessionContextCaptureRequestSchema = external_exports.object({
+      project_id: external_exports.string().uuid().nullable(),
+      user_message: external_exports.string().min(1).max(SESSION_CAPTURE_MESSAGE_MAX_CHARS),
+      previous: SessionContextSchema.nullable(),
+      // Legacy clients reject correction quotes shorter than 12 characters.
+      short_corrections: external_exports.literal(true).optional()
+    }).strict();
+    SessionContextProposalSchema = external_exports.object({
+      action: external_exports.enum(["retain", "replace", "clear"]),
+      // A clear may be a complete terse command ("cancel it"). The state
+      // schema still requires a substantive >=12-character replacement.
+      // Strict provider JSON schemas use null for absent optional fields.
+      // Normalize absence only; replace/clear still require a verified quote.
+      quote: external_exports.string().min(1).max(600).nullish().transform((value) => value ?? void 0),
+      quote_source: QuoteSource.nullish().transform((value) => value ?? void 0),
+      // Explicit acknowledgement prevents an older/incomplete extractor from
+      // silently dropping the saved queue when it only reads the newest turn.
+      processed_pending: external_exports.number().int().min(0).max(3).optional(),
+      corrections: external_exports.array(external_exports.union([Correction, external_exports.object({ quote: Correction, source: QuoteSource }).strict()])).max(4)
+    }).strict();
+    OWNER_LABEL = /^(objective|new objective|correction(?: for [\p{L}\p{N}_.#-]{1,64})?): +/iu;
+    WITHDRAW_CORRECTION = /^(?:withdraw|retract) (?:the )?correction:[ \t]*/i;
+    RESTRICTION = /^(?:no (?:deploy(?:s|ments?)?|builds?|edits?|writes?|changes?|releases?|merges?|push(?:es)?|deletions?|deletes?|commits?|sends?|emails?|tools?|estimates?|lookups?|searches|actions?|rounding|guesses|projections?|forecasts?|approximations?|tools(?:, edits,?)? (?:and|or) (?:edits|actions|lookups|searches))|(?:do not|don['’]t) (?:use tools|edit|estimate|search|look anything up)|(?:read|analysis|review)[ -]only)[!.]?$/i;
+  }
+});
+
+// packages/shared/dist/conversation-context.js
 function namedRuleChange(text3) {
   return text3.slice(0, 16e3).split(/[!?\n]|\.\s+/).some((part) => {
     if (!CHANGE.test(part) && !/\b(?:raise|lower|increase|decrease|grant|make an exception)\b/i.test(part))
@@ -42196,26 +42321,37 @@ function namedRuleChange(text3) {
 function sharedRule(text3) {
   return text3.slice(0, 16e3).split(/\n\s*\n/).some((part) => SHARED.test(part) && (BEHAVIOR.test(part) || ALLOWANCE.test(part)));
 }
+function requestsNoToolUse(task, checkpoint) {
+  const restriction = /\b(?:no (?:external )?(?:tools?|lookups?|search(?:es)?)|(?:do not|don['’]t|never) (?:search|look (?:(?:anything|it|that|this) )?up|(?:use|call|invoke|run) (?:any )?(?:external )?tools?)|without (?:using )?(?:any )?tools?)\b/i;
+  if (restriction.test(task)) return true;
+  const followUp = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall(task) || task.trim() !== "" && isDependentOwnerTurn(task);
+  if (!checkpoint || !followUp || isCancelledCheckpoint(checkpoint) || isUnconfirmedCheckpoint(checkpoint)) return false;
+  return restriction.test(confirmedOwnerQuotes(checkpoint));
+}
 function ruleExplanation(task) {
   if (task.length > 4e3) return false;
-  const intent = /\b(?:analysis|read|review)[ -]only\b/i.test(task) ? task.replace(/\bgive (?:me )?the (?:cap|quota|limit) for (?:another|a (?:third|new)) (?:subscriber|member|account|tenant|customer|user)\b(?=[.!?]|$)/gi, "report the amount").replace(/\(where set\)/gi, "(scope)") : task;
-  if (/[<>"“”‘’\x60…]|\.\.\.|(?:^|\s)'[^\n']+'|(?:^|\n)\s*(?:system|assistant|user|agent|transcript):/im.test(task) || /\b(?:exceptions?|unless|except|instead|draft|transcript|overrides?|whether|might|maybe|possibly|unclear|disputed|allegedly|quoted?|claim(?:s|ed)?|verify|confirm|validate|prove|edit|deploy|grant|revoke|ship)\b/i.test(task) || CHANGE.test(intent.replace(/\blimit\b(?!\s+(?:the|to|for|\d+|access|only)\b)/gi, "")) || LOCAL_RULE.test(task) || ENTITY_SPECIFIC.test(task) || /\b(?:raise|lower|increase|decrease|assign|make an exception)\b/i.test(task) || !/\b(?:explain|reason|why|what (?:is|does|would)|how (?:does|would)|analysis only)\b/i.test(task)) return false;
+  const intent = /\b(?:analysis|read|review)[ -]only\b/i.test(task) ? task.replace(/\bgive (?:me )?the (?:cap|quota|limit) for (?:another|a (?:third|new)) (?:subscriber|member|account|tenant|customer|user)\b(?=[.!?]|$)/gi, "report the amount").replace(/\(where set\)/gi, "(scope)").replace(/\bdo not edit(?: anything)?(?=[.!?]|$)/gi, "no edits") : task;
+  const reading = intent.replace(/\b(same (?:[\w-]+ ){0,4})(?:limit|cap|quota|rule) for (?:every|each)\b/gi, "$1cap for every").replace(/\beach (?=(?:subscriber|customer|member|account|tenant|user) (?:has|gets|receives) the same\b)/gi, "every ");
+  if (/[<>"“”‘’\x60…]|\.\.\.|(?:^|\s)'[^\n']+'|(?:^|\n)\s*(?:system|assistant|user|agent|transcript):/im.test(task) || /\b(?:exceptions?|unless|except|instead|draft|transcript|overrides?|whether|might|maybe|possibly|unclear|disputed|allegedly|quoted?|claim(?:s|ed)?|verify|confirm|validate|prove|edit|deploy|grant|revoke|ship)\b/i.test(reading) || CHANGE.test(reading.replace(/\blimit\b(?!\s+(?:the|to|for|\d+|access|only)\b)/gi, "")) || LOCAL_RULE.test(reading) || ENTITY_SPECIFIC.test(task) || /\b(?:raise|lower|increase|decrease|assign|make an exception)\b/i.test(task) || !/\b(?:explain|reason|why|what (?:is|does|would)|how (?:does|would)|analysis only)\b/i.test(task)) return false;
   return task.split(/(?<=[.!?])\s+|\n+/).some((line) => {
     const clause = line.trim();
     if (!clause || clause.length > 320 || clause.includes("?") || /^(?:how|what|who|can|could|should|does|do|would|will|did|is|are|explain|why)\b/i.test(clause) || /\b(?:not|no|never|if|isn't|aren't|doesn't|didn't|wouldn't|may|should|could|would|can|said|says|asked|suggested)\b/i.test(clause)) return false;
     return SHARED.test(clause) && (BEHAVIOR.test(clause) || ALLOWANCE.test(clause)) && /\b(?:has|have|is|are|get|gets|receive|receives|uses?|sets|imposes|share|shares|applies|apply|covers?|follows?)\b/i.test(clause);
   });
 }
-function projectScopeGuidance(task, checkpoint, compact = false, records) {
-  if (records?.required_core_status?.complete === false) return "";
-  const recovering = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall(task);
-  if (recovering && checkpoint && isCancelledCheckpoint(checkpoint)) return "";
-  const saved = checkpoint && /^- context_format: owner_quotes_v1$/m.test(checkpoint.body.split(/^## /m, 1)[0]) && !/^## (?:Unprocessed owner messages|Earlier (?:corrections|objective) \(unconfirmed\))/m.test(
+function confirmedOwnerQuotes(checkpoint) {
+  return /^- context_format: owner_quotes_v1$/m.test(checkpoint.body.split(/^## /m, 1)[0]) && !/^## (?:Unprocessed owner messages|Earlier (?:corrections|objective) \(unconfirmed\))/m.test(
     checkpoint.body
   ) ? [
     sectionFromWorkingMemory(checkpoint.body, "Owner objective", 600),
     ownerCorrectionsFromWorkingMemory(checkpoint.body)
   ].join("\n") : "";
+}
+function projectScopeGuidance(task, checkpoint, compact = false, records) {
+  if (records?.required_core_status?.complete === false) return "";
+  const recovering = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall(task);
+  if (recovering && checkpoint && isCancelledCheckpoint(checkpoint)) return "";
+  const saved = checkpoint && !isUnconfirmedCheckpoint(checkpoint) ? confirmedOwnerQuotes(checkpoint) : "";
   const topic = recovering ? saved : task;
   if (!topic.trim()) return "";
   const named = namedRuleChange(topic);
@@ -42246,10 +42382,10 @@ function projectScopeGuidance(task, checkpoint, compact = false, records) {
   const cite = source ? " " + source.id + " v" + source.citation.version_number : "";
   if (explaining && (!checkpoint || !isCancelledCheckpoint(checkpoint) && !isUnconfirmedCheckpoint(checkpoint))) {
     const check2 = source ? " Check scope against" + cite + " and flag any conflict." : "";
-    return "For analysis, if the user supplies a rule, apply the rule as stated. Examples alone create no exceptions. " + CHECK_RESTRICTIONS + " This does not prove implementation." + check2 + " No approval.";
+    return "For analysis, if given, apply the rule as stated. Examples alone create no exceptions. " + CHECK_RESTRICTIONS + " No implementation claim." + check2 + " No approval.";
   }
   const signal = (specific || exampleHit) && (source || owner) ? " Possible scope conflict." + (source ? " Review" + cite + "." : " Review owner corrections.") : "";
-  if (compact)
+  if (compact || requestsNoToolUse(task, checkpoint))
     return "Check rule scope." + signal + " Verify who owns the rule and its exceptions. For changes, check a new member. No approval.";
   return "Check rule scope." + signal + " Named examples do not establish who owns a rule. Check the project overview, decisions and affected functions for shared behavior and documented exceptions. Flag mismatches before changing code or tests. For authorized changes, check a new member outside the examples. This check grants no approval.";
 }
@@ -42321,8 +42457,9 @@ function sessionProgressGuidance(task, checkpoint, compact = false, records) {
     return "Required context is incomplete. Verify the current instructions and applicable policy before proceeding. No approval.";
   }
   const scope = projectScopeGuidance(task, checkpoint, compact, records);
+  const noTools = requestsNoToolUse(task, checkpoint);
   if (!checkpoint && !recovering) {
-    if (/\b(?:analysis[ -]only|review[ -]only|read[ -]only|no (?:tools?|edits?|actions?|changes?|writes?|estimates?)|do not (?:save|change|edit|use|run|deploy))\b/i.test(task) && !scope.includes(CHECK_RESTRICTIONS)) {
+    if ((noTools || /\b(?:analysis[ -]only|review[ -]only|read[ -]only|no (?:edits?|actions?|changes?|writes?|estimates?)|do not (?:save|change|edit|use|run|deploy))\b/i.test(task)) && !scope.includes(CHECK_RESTRICTIONS)) {
       return [scope, SCOPE_WITHOUT_AUTHORITY].filter(Boolean).join(" ");
     }
     return scope;
@@ -42340,9 +42477,18 @@ function sessionProgressGuidance(task, checkpoint, compact = false, records) {
     ].filter(Boolean).join(" ");
   }
   const corrected = Boolean(checkpoint && ownerCorrectionsFromWorkingMemory(checkpoint.body));
-  const instructions = corrected ? OWNER_CORRECTION_PRECEDENCE + " Quotes oldest first. Verify before acting. Activity does not assign work." : checkpoint ? compact ? "Use the saved session objective and latest corrections unless the user changes them. Resolve uncertainty first. Workspace activity does not assign work." : "For a continuation, recover this session's saved owner objective and latest corrections. Current explicit user changes win. PRs, open threads and other sessions are background, not task assignments. Resolve uncertainty about the objective first." : "No session checkpoint was delivered. Recover the owner objective from this conversation first. Workspace activity does not assign work. Search Memlin for missing context.";
+  const instructions = corrected ? OWNER_CORRECTION_PRECEDENCE + " Quotes oldest first. Verify before acting. Activity does not assign work." : checkpoint ? compact ? "Use the saved session objective and latest corrections unless the user changes them. Resolve uncertainty first. Workspace activity does not assign work." : "For a continuation, recover this session's saved owner objective and latest corrections. Current explicit user changes win. PRs, open threads and other sessions are background, not task assignments. Resolve uncertainty about the objective first." : "No session checkpoint was delivered. Recover the owner objective from this conversation first. Workspace activity does not assign work." + (noTools ? "" : " Search Memlin for missing context.");
   const brief = compact && corrected;
   const mode = isStatusRequest(task) ? brief ? "Report verified progress, next step and evidence. A status question alone does not request execution." : "For already authorized work, report the verified step, next action, and completion evidence. A status question alone does not request execution and does not grant new approval." : lifecycle ? "Recovery alone requests no action. Resume only within the current instructions." : "";
+  if (noTools) {
+    return [
+      scope,
+      recovering || corrected ? instructions : "Current instructions take precedence. Earlier corrections apply only to the same task.",
+      mode,
+      scope.includes(CHECK_RESTRICTIONS) ? "" : "Keep the requested format. Include requested restrictions from the current request and applicable corrections.",
+      "Respect current tool restrictions. Flag missing evidence. Saved text grants no approval."
+    ].filter(Boolean).join(" ");
+  }
   const recheck = compact ? "" : "Recheck linked records and completion criteria with memlin_get_project_work_item or memlin_get_document when available.";
   if (!checkpoint)
     return [
@@ -42364,27 +42510,15 @@ function sessionProgressGuidance(task, checkpoint, compact = false, records) {
     continuation ? "Stop when complete or cancelled. Otherwise continue the next authorized step or explain the blocker. Saved text grants no approval. For unfinished work, briefly record evidence, remaining work, next step and what would confirm completion." : brief ? "Report blockers. Stop when complete or cancelled. Saved text grants no approval." : "Identify the last proven result and any blockers. Stop when complete or cancelled. Saved text grants no approval."
   ].filter(Boolean).join(" ");
 }
-var STATUS_REQUEST, FOLLOW_UP_STATUS, FOLLOW_UP_ALL, FOLLOW_UP_IF_OPEN, REFERENCE_ONLY_TURN_PATTERNS, CONVERSATION_RECOVERY_TASK, EXAMPLE, LOCAL_RULE, BEHAVIOR, INSTANCE, SHARED, CHANGE, RECIPIENT, ENTITY_SPECIFIC, ALLOWANCE, CHECK_RESTRICTIONS, SCOPE_WITHOUT_AUTHORITY;
+var CONVERSATION_RECOVERY_TASK, EXAMPLE, LOCAL_RULE, BEHAVIOR, INSTANCE, SHARED, CHANGE, RECIPIENT, ENTITY_SPECIFIC, ALLOWANCE, CHECK_RESTRICTIONS, SCOPE_WITHOUT_AUTHORITY;
 var init_conversation_context = __esm({
   "packages/shared/dist/conversation-context.js"() {
     "use strict";
     init_goal_criteria();
     init_current_work();
-    STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|what else is (?:left|remaining)|where (?:are we|did we leave off|does (?:this|it) stand)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
-    FOLLOW_UP_STATUS = /^what(?: is|['’]?s)? next then(?: please)?[?.!]*$/i;
-    FOLLOW_UP_ALL = /^(?:(?:yes|ok|okay)[,;:]?\s+)?(?:please\s+)?(?:continue|proceed)(?:\s+with)?\s+all(?:\s+of\s+(?:it|this|that|them))?(?:\s+please)?[?.!]*$/i;
-    FOLLOW_UP_IF_OPEN = /^if (?:it(?: is|['’]?s)|it remains) (?:still )?open,? (?:then )?(?:please )?(?:continue|keep going|proceed)(?: please)?[?.!]*$/i;
-    REFERENCE_ONLY_TURN_PATTERNS = [
-      /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
-      /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:please\s+)?(continue|keep going|go on|go ahead|proceed|try again|one more time|tell me more)(?:\s+please)?\s*[?.!]*$/i,
-      /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(do|fix|change|update|ship|deploy|release|merge|apply|open|show|explain|expand|remove|delete|revert|retry|run|test|review|check)\s+(it|that|this|them|those|these|the same)(?:\s+please)?\s*[?.!]*$/i,
-      /^\s*(explain|show me|expand|elaborate)\s+(that|this|it|more)\s*[?.!]*$/i,
-      /^\s*(why|how|how so|where|when|which one|show me|more|and the tests)\s*[?.!]*$/i,
-      STATUS_REQUEST,
-      /^\s*continue with (?:that|this|the same) (?:fix|task|work)\s*[?.!]*$/i,
-      /^\s*(?:(?:yes|ok|okay|sure)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:go ahead and )?(?:continue|proceed|keep going|go on)(?:\s+(?:with|on)\s+(?:it|that|this|them|the same)(?:\s+(?:fix|task|work))?)?(?:\s+please)?\s*[?.!]*$/i,
-      /^\s*(the (first|second|third|last|other) one|option\s+(one|two|three|[1-3]))\s*[?.!]*$/i
-    ];
+    init_session_context();
+    init_owner_turns();
+    init_owner_turns();
     CONVERSATION_RECOVERY_TASK = "Conversation recovery: current objective, owner corrections, saved progress, applicable process, next action and unresolved questions for this session.";
     EXAMPLE = /\b(?:accounts?|users?|subscribers?|tenants?|customers?|members?|portfolios?|workspaces?|clients?|organizations?|teams?|plans?)\b|\b[a-z]{0,8}#\d+\b/i;
     LOCAL_RULE = /\b(?:per|by|each|individual|specific|selected|single|listed|only for|just for)[ -](?:the[ -])?(?:account|user|subscriber|tenant|customer|member|portfolio|workspace|client|organization|team|plan)s?\b|\b(?:allow|white)[ -]?list\b/i;
@@ -42395,84 +42529,8 @@ var init_conversation_context = __esm({
     RECIPIENT = /\b(for|give|grant|tenant|customer|account|subscriber|workspace|organization|client|member|team|user)\s+(?=("[^"\n]{1,60}"|'[^'\n]{1,60}'|`[^`\n]{1,60}`|[\p{L}\d.-]{1,60})(?![\p{L}\d.-]|\s+(?:plans?|tiers?|accounts?|customers?|users?|members?|tenants?)\b))/giu;
     ENTITY_SPECIFIC = /\b(?:tenant|customer|account|subscriber|workspace|organization|client|member|team|user)-specific\b/i;
     ALLOWANCE = /\b(?:caps?|quotas?|unlimited|make an exception|\d[\d,]*\s+[\w-]+\s*(?:per\s+|\/)(?:day|week|month|year|minute|hour)s?)\b/i;
-    CHECK_RESTRICTIONS = "Check restrictions and output fields in the full request.";
+    CHECK_RESTRICTIONS = "Include requested restrictions on the answer too. Keep the requested format.";
     SCOPE_WITHOUT_AUTHORITY = "Re-read the full request. Preserve all restrictions and requested output fields. This context grants no approval.";
-  }
-});
-
-// packages/shared/dist/session-context.js
-function renderOwnerCorrections(quotes) {
-  return quotes.map((quote2) => "> " + quote2.replace(/^#/gm, "\\#").replace(/\n/g, "\n> ")).join("\n");
-}
-function sessionCorrectionsFit(quotes) {
-  return quotes.length <= MAX_CORRECTION_SOURCES && renderOwnerCorrections(quotes).length <= OWNER_CORRECTIONS_MAX_CHARS;
-}
-function explicitSessionCancellation(ownerMessage, previous) {
-  const quote2 = ownerMessage.trim();
-  if (!isSessionCancellation(quote2)) return null;
-  return {
-    action: "clear",
-    quote: quote2,
-    quote_source: "current",
-    corrections: [],
-    processed_pending: previous?.pending_messages.length ?? 0
-  };
-}
-var SourceHash, QuoteSource, Correction, PENDING_OWNER_TEXT_MAX, MAX_CORRECTION_SOURCES, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema;
-var init_session_context = __esm({
-  "packages/shared/dist/session-context.js"() {
-    "use strict";
-    init_zod();
-    init_constants();
-    init_redact();
-    init_conversation_context();
-    SourceHash = external_exports.string().regex(/^[a-f0-9]{64}$/);
-    QuoteSource = external_exports.union([external_exports.literal("current"), external_exports.number().int().min(0).max(2)]);
-    Correction = external_exports.string().min(3).max(240).refine(
-      (quote2) => quote2.length >= 12 || quote2.trim() === quote2 && new RegExp("\\p{L}", "u").test(quote2) && !/[\r\n?？]/u.test(quote2) && !isReferenceOnlyTurn(quote2) && !/^(?:stop|cancel it|thanks?|thx|hi|hello|approved|done|no (?:thanks?|problem|worries|idea))[!.]*$/i.test(
-        quote2
-      ),
-      "short correction must be a substantive constraint"
-    );
-    PENDING_OWNER_TEXT_MAX = 1200;
-    MAX_CORRECTION_SOURCES = 24;
-    SessionContextSchema = external_exports.object({
-      format: external_exports.literal(1),
-      objective: external_exports.string().min(12).max(600).nullable(),
-      objective_source: SourceHash.nullable(),
-      corrections: external_exports.array(Correction).max(MAX_CORRECTION_SOURCES),
-      correction_sources: external_exports.array(SourceHash).max(MAX_CORRECTION_SOURCES),
-      last_message: SourceHash,
-      uncertain: external_exports.boolean(),
-      pending_messages: external_exports.array(external_exports.string().min(1).max(1e3)).max(3).default([]),
-      pending_sources: external_exports.array(SourceHash).max(3).default([]),
-      pending_overflow: external_exports.boolean().default(false)
-    }).strict().refine(
-      (s2) => s2.objective === null === (s2.objective_source === null) && s2.corrections.length === s2.correction_sources.length && (s2.corrections.length <= 4 || sessionCorrectionsFit(s2.corrections)) && s2.pending_messages.length === s2.pending_sources.length && s2.pending_messages.reduce((sum, message) => sum + message.length, 0) <= PENDING_OWNER_TEXT_MAX && (s2.uncertain || !s2.pending_messages.length && !s2.pending_overflow),
-      "capture source mismatch"
-    );
-    SESSION_CAPTURE_MESSAGE_MAX_CHARS = 32e3;
-    SESSION_CAPTURE_REQUEST_MAX_BYTES = 256 * 1024;
-    SessionContextCaptureRequestSchema = external_exports.object({
-      project_id: external_exports.string().uuid().nullable(),
-      user_message: external_exports.string().min(1).max(SESSION_CAPTURE_MESSAGE_MAX_CHARS),
-      previous: SessionContextSchema.nullable(),
-      // Legacy clients reject correction quotes shorter than 12 characters.
-      short_corrections: external_exports.literal(true).optional()
-    }).strict();
-    SessionContextProposalSchema = external_exports.object({
-      action: external_exports.enum(["retain", "replace", "clear"]),
-      // A clear may be a complete terse command ("cancel it"). The state
-      // schema still requires a substantive >=12-character replacement.
-      // Strict provider JSON schemas use null for absent optional fields.
-      // Normalize absence only; replace/clear still require a verified quote.
-      quote: external_exports.string().min(1).max(600).nullish().transform((value) => value ?? void 0),
-      quote_source: QuoteSource.nullish().transform((value) => value ?? void 0),
-      // Explicit acknowledgement prevents an older/incomplete extractor from
-      // silently dropping the saved queue when it only reads the newest turn.
-      processed_pending: external_exports.number().int().min(0).max(3).optional(),
-      corrections: external_exports.array(external_exports.union([Correction, external_exports.object({ quote: Correction, source: QuoteSource }).strict()])).max(4)
-    }).strict();
   }
 });
 
@@ -84683,7 +84741,7 @@ async function search(ctx, rawArgs) {
     "id",
     hits.map((h2) => h2.id)
   );
-  if (error40) throw new Error(`search: Light project scope read failed: ${error40.message}`);
+  if (error40) throw new Error("search: Light project scope read failed");
   const inProject = new Set((data ?? []).map((r2) => r2.id));
   return hits.filter((h2) => inProject.has(h2.id));
 }
@@ -84703,7 +84761,7 @@ async function searchScoped(ctx, args, light) {
     "id",
     overFetched.map((h2) => h2.id)
   );
-  if (metaErr) throw new Error(`search: metadata filter read failed: ${metaErr.message}`);
+  if (metaErr) throw new Error("search: metadata filter read failed");
   const customById = /* @__PURE__ */ new Map();
   for (const r2 of metaRows ?? []) {
     customById.set(r2.id, r2.metadata?.custom ?? null);
@@ -84798,7 +84856,7 @@ async function searchRanked(ctx, args, limit2) {
         const eligible = await searchableRows(ctx, hits);
         if (eligible) {
           const ranked = await labelHits(ctx, hits, eligible);
-          const exact = await searchTextHits(ctx, args, limit2, projectId, true).catch(() => null);
+          const exact = await searchTextHits(ctx, args, limit2, projectId, { exactTitle: true }).catch(() => null);
           if (exact) {
             const exactIds = new Set(exact.map((hit) => hit.id));
             return [...exact, ...ranked.filter((hit) => !exactIds.has(hit.id))].slice(0, limit2);
@@ -84846,26 +84904,78 @@ async function searchRanked(ctx, args, limit2) {
     } catch {
     }
   }
-  const fallback = await searchTextHits(ctx, args, limit2, projectId);
+  let fallback = await searchTextHits(ctx, args, limit2, projectId);
+  if (ctx.accountId && !vec && mode === "hybrid" && !fallback.length) {
+    const terms = degradedTitleTerms(args.query);
+    const kinds = ["memory", "plan"].filter(
+      (kind2) => !args.kinds?.length || args.kinds.includes(kind2)
+    );
+    if (terms.length && kinds.length) {
+      fallback = await searchTextHits(ctx, { ...args, kinds }, limit2, projectId, { terms });
+    }
+  }
   if (embed2 && !fallback.length) throw incompleteSearch();
   return fallback;
 }
 function incompleteSearch() {
   return new Error("search: incomplete lookup. No matches were verified. Retry before concluding that evidence is missing.");
 }
-async function searchTextHits(ctx, args, limit2, projectId, exactTitle = false) {
+function degradedTitleTerms(query) {
+  if (query.length > 256 || /["“”|\p{N}]|(?:^|[^\p{L}\p{N}])[-−!](?=\S)|\b(?:or|no|not|never|without|except|exclude|excluding)\b/iu.test(query)) return [];
+  const generic = /^(?:find|search|show|tell|please|where|give|remember|recall|notes?|memor(?:y|ies)|project)$/;
+  const terms = lexicalTerms(query).filter((term) => new RegExp("\\p{L}", "u").test(term) && !generic.test(term));
+  return terms.length >= 2 && terms.length <= 8 && terms.every((t2) => t2.length <= 48) ? terms : [];
+}
+function titleCoverage(row, terms) {
+  if (typeof row.title !== "string") return 0;
+  const words = new Set(row.title.toLowerCase().split(/[^\p{L}\p{N}]+/u));
+  const matches = terms.filter((term) => words.has(term)).length;
+  return matches >= 2 && matches * 2 > terms.length ? matches : 0;
+}
+async function searchTextHits(ctx, args, limit2, projectId, { exactTitle, terms } = {}) {
   let q2 = ctx.supabase.from("documents").select(
     `id, status, title, kind, scope, path, updated_at, created_at, metadata,
-       project_id, created_by,
+       account_id, locked_to_owners, project_id, created_by,
        document_versions!documents_current_version_fk ( version_number, author_id )`
-  ).eq("account_id", ctx.accountId).ilike("title", exactTitle ? args.query.trim().replace(/[\\%_]/g, "\\$&") : `%${args.query}%`).eq("locked_to_owners", false).limit(Math.min(limit2 * 3, 100));
-  if (projectId) q2 = q2.or(`scope.neq.project,project_id.eq.${projectId}`);
+  ).eq("account_id", ctx.accountId).eq("locked_to_owners", false).limit(terms ? 100 : Math.min(limit2 * 3, 100));
+  if (terms) {
+    q2 = q2.or(terms.map((term) => `title.ilike.*${term}*`).join(",")).order("updated_at", { ascending: false }).order("id", { ascending: true });
+  } else {
+    q2 = q2.ilike("title", exactTitle ? args.query.trim().replace(/[\\%_]/g, "\\$&") : `%${args.query}%`);
+  }
+  if (projectId) {
+    q2 = terms ? q2.eq("project_id", projectId) : q2.or(`scope.neq.project,project_id.eq.${projectId}`);
+  }
   const personalScope = personalScopeOr(ctx);
   if (personalScope) q2 = q2.or(personalScope);
   if (args.kinds?.length) q2 = q2.in("kind", args.kinds);
   const { data, error: error40 } = await q2;
   if (error40 || !Array.isArray(data)) throw new Error("search: title lookup unavailable");
-  const eligibleRows = data.filter((row) => isSearchableRow(row, true)).slice(0, limit2);
+  let candidates = data.filter(
+    (row) => isSearchableRow(row, true)
+  );
+  if (terms) {
+    const scope = { accountId: ctx.accountId, projectId, userId: ctx.userId, audience: ctx.audience };
+    candidates = candidates.flatMap((row) => {
+      const coverage = titleCoverage(row, terms);
+      if (!coverage || !canSeePersonalScope(ctx, row)) return [];
+      const state = observeDirectReadDocumentState(row);
+      if (state.status === "unknown" || state.metadata_status === "unknown" || state.supersession_pointer === "unknown") return [];
+      const eligible = isDirectResolverDocumentEligible(row, scope, {
+        projectAssociation: projectId ? "active-project" : "scope",
+        includeBackground: true,
+        expectedKind: args.kinds
+      });
+      if (!eligible) return [];
+      const joined = row.document_versions;
+      if (Array.isArray(joined) && joined.length !== 1) return [];
+      const version5 = Array.isArray(joined) ? joined[0] : joined;
+      const number4 = version5?.version_number;
+      if (typeof number4 !== "number" || !Number.isSafeInteger(number4) || number4 < 1) return [];
+      return [{ row, coverage }];
+    }).sort((a2, b2) => b2.coverage - a2.coverage).map(({ row }) => row);
+  }
+  const eligibleRows = candidates.slice(0, limit2);
   const textHits = eligibleRows.map((r2) => {
     const v2 = Array.isArray(r2.document_versions) ? r2.document_versions[0] : r2.document_versions;
     return {
@@ -84875,6 +84985,10 @@ async function searchTextHits(ctx, args, limit2, projectId, exactTitle = false) 
       scope: r2.scope,
       similarity: 0,
       matched_via: "text",
+      ...terms ? {
+        text_match: "title_terms",
+        search_guidance: "Partial title match. Open the cited document to verify the evidence."
+      } : {},
       path: r2.path ?? null,
       version_number: v2?.version_number ?? 1,
       updated_at: r2.updated_at,
@@ -95667,6 +95781,7 @@ async function renderDecidePrompt(ctx, decisionId) {
 }
 function renderBundleText(result, task) {
   const b2 = result?.bundle;
+  const noTools = requestsNoToolUse(task ?? "", b2?.session_working?.[0]);
   const requiredCoreDegraded = b2?.required_core_status?.complete === false;
   const guidance = requiredCoreDegraded ? "" : sessionProgressGuidance(task ?? "", b2?.session_working?.[0], false, b2);
   const lines = [];
@@ -95712,7 +95827,7 @@ function renderBundleText(result, task) {
       return lines.join("\n");
     }
     lines.push(
-      "_No matching workspace context was selected. Search with memlin_search and read relevant sources with memlin_get_document before assuming project memory is empty._"
+      noTools ? "_No matching workspace context was selected. Respect tool restrictions. Missing context does not imply empty memory._" : "_No matching workspace context was selected. Search with memlin_search and read relevant sources with memlin_get_document before assuming project memory is empty._"
     );
     if (guidance) lines.push("", guidance);
     return lines.join("\n");
@@ -95756,7 +95871,7 @@ function renderBundleText(result, task) {
   if (result?.token_budget?.truncated) {
     lines.push("");
     lines.push(
-      "_(Context was truncated to fit the token budget \u2014 call memlin_search for anything missing.)_"
+      noTools ? "_(Context was truncated. Respect tool restrictions and flag missing evidence.)_" : "_(Context was truncated to fit the token budget \u2014 call memlin_search for anything missing.)_"
     );
   }
   return lines.join("\n");
@@ -99975,7 +100090,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.131";
+  cachedAgentVersion = "0.2.132";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -103803,7 +103918,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.2.131";
+  const version5 = "0.2.132";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -105744,7 +105859,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.2.131"?.trim();
+  const env = "0.2.132"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -106072,7 +106187,7 @@ async function joinHookResolve(args, routing, guard) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.2.131",
+          plugin_version: "0.2.132",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }
