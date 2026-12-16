@@ -453,8 +453,8 @@ var init_parseUtil = __esm({
     init_errors();
     init_en();
     makeIssue = (params) => {
-      const { data: data2, path: path28, errorMaps, issueData } = params;
-      const fullPath = [...path28, ...issueData.path || []];
+      const { data: data2, path: path29, errorMaps, issueData } = params;
+      const fullPath = [...path29, ...issueData.path || []];
       const fullIssue = {
         ...issueData,
         path: fullPath
@@ -762,11 +762,11 @@ var init_types = __esm({
     init_parseUtil();
     init_util();
     ParseInputLazyPath = class {
-      constructor(parent, value, path28, key) {
+      constructor(parent, value, path29, key) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
-        this._path = path28;
+        this._path = path29;
         this._key = key;
       }
       get path() {
@@ -4385,6 +4385,542 @@ var init_schemas = __esm({
 var init_types2 = __esm({
   "packages/shared/dist/types.js"() {
     "use strict";
+  }
+});
+
+// packages/shared/dist/context-engine.js
+function contextReferenceKey(ref2) {
+  return `${ref2.provider_id ?? "memlin"}\0${ref2.type}\0${ref2.id}\0${ref2.revision ?? ""}`;
+}
+function contextReferenceIdentityKey(ref2) {
+  return `${ref2.provider_id ?? "memlin"}\0${ref2.type}\0${ref2.id}`;
+}
+function contextReferencesFromManifestV1(manifest) {
+  const byKey = /* @__PURE__ */ new Map();
+  for (const ref2 of [manifest.home, manifest.policy_anchor, ...manifest.linked_contexts]) {
+    byKey.set(contextReferenceKey(ref2), ref2);
+  }
+  return [...byKey.values()];
+}
+function evidenceCanReachContextAudienceV1(security, manifest, sourceContext) {
+  const sourceAudience = security.audience;
+  const audience = manifest.audience;
+  if (sourceAudience === "public") return security.classification === "public";
+  if (security.acl_revision !== manifest.acl_revision || audience.kind === "public") return false;
+  const authorizedPrincipals = new Set(security.authorized_principal_ids);
+  const recipientsAreBound = audience.participant_ids.length > 0 && audience.participant_ids.every((participantId) => authorizedPrincipals.has(participantId));
+  const exactAudienceContext = security.audience_context_id === audience.context_id;
+  const exactPrivateSourceContext = Boolean(security.audience_context_id) && sourceContext.id === security.audience_context_id && (sourceAudience === "room" && sourceContext.type === "room" || sourceAudience === "external" && sourceContext.type === "external_collection");
+  const audienceAllowed = audience.kind === "external" ? sourceAudience === "external" && exactAudienceContext && recipientsAreBound : audience.kind === "team" ? sourceAudience === "team" : audience.kind === "room" ? sourceAudience === "room" && exactAudienceContext && recipientsAreBound || sourceAudience === "team" && recipientsAreBound : sourceAudience === "team" || sourceAudience === "private" && recipientsAreBound || (sourceAudience === "room" || sourceAudience === "external") && exactPrivateSourceContext && recipientsAreBound;
+  if (!audienceAllowed) return false;
+  if (security.classification === "restricted") {
+    return (audience.kind === "private" || audience.kind === "room") && recipientsAreBound;
+  }
+  return true;
+}
+var CONTEXT_CONTRACT_VERSION, ContractIdSchema, ContractKeySchema, Sha256Schema, IsoDateSchema, ContractJsonValueSchema, ContextReferenceV1Schema, ContextFocusV1Schema, CONTEXT_CAPABILITIES, ContextCapabilityV1Schema, ContextAudienceV1Schema, ContextManifestV1Schema, ExecutionActorV1Schema, ExecutionPrincipalV1Schema, EvidenceScoreV1Schema, EvidenceProvenanceV1Schema, EvidenceSecurityV1Schema, EvidenceCandidateV1Schema, OmittedContextV1Schema, ProviderCoverageV1Schema, ProviderReceiptV1Schema, RequiredCoreLaneStatusV1Schema, RequiredCoreStatusV1Schema, EvidenceReferenceV1Schema, ContextConflictV1Schema, BundleOmissionSubjectV1Schema, BundleOmissionV1Schema, EvidenceRetractionV1Schema, ContextSafetyFindingV1Schema, ContextSafetyStateV1Schema, ContextTokenAccountingV1Schema, ContextBundleV1Schema;
+var init_context_engine = __esm({
+  "packages/shared/dist/context-engine.js"() {
+    "use strict";
+    init_zod();
+    CONTEXT_CONTRACT_VERSION = 1;
+    ContractIdSchema = external_exports.string().min(1).max(256);
+    ContractKeySchema = external_exports.string().min(1).max(128).regex(/^[a-z][a-z0-9._:-]*$/, "must be a lowercase namespaced identifier");
+    Sha256Schema = external_exports.string().regex(/^[a-f0-9]{64}$/, "must be a lowercase SHA-256 digest");
+    IsoDateSchema = external_exports.string().datetime({ offset: true });
+    ContractJsonValueSchema = external_exports.lazy(
+      () => external_exports.union([
+        external_exports.null(),
+        external_exports.boolean(),
+        external_exports.number().finite(),
+        external_exports.string(),
+        external_exports.array(ContractJsonValueSchema),
+        external_exports.record(ContractJsonValueSchema)
+      ])
+    );
+    ContextReferenceV1Schema = external_exports.object({
+      type: ContractKeySchema,
+      id: ContractIdSchema,
+      /** Provider namespace for identifiers that are not native Memlin IDs. */
+      provider_id: ContractKeySchema.optional(),
+      /** Source-side revision used to invalidate stale manifests and bundles. */
+      revision: external_exports.string().min(1).max(256).optional()
+    }).strict();
+    ContextFocusV1Schema = external_exports.discriminatedUnion("kind", [
+      external_exports.object({
+        kind: external_exports.literal("thought"),
+        thought_id: ContractIdSchema,
+        revision: external_exports.string().min(1).max(256).optional()
+      }).strict(),
+      external_exports.object({
+        kind: external_exports.literal("card"),
+        thought_id: ContractIdSchema,
+        card_id: ContractIdSchema,
+        map_id: ContractIdSchema.optional(),
+        revision: external_exports.string().min(1).max(256).optional()
+      }).strict(),
+      external_exports.object({
+        kind: external_exports.literal("resource"),
+        resource_id: ContractIdSchema,
+        version: external_exports.string().min(1).max(512).optional(),
+        locator: external_exports.string().min(1).max(4096).optional()
+      }).strict(),
+      external_exports.object({
+        kind: external_exports.literal("jira_issue"),
+        provider_binding_id: ContractIdSchema,
+        issue_key: ContractIdSchema,
+        source_revision: external_exports.string().min(1).max(512).optional()
+      }).strict(),
+      external_exports.object({
+        kind: external_exports.literal("conversation"),
+        conversation_id: ContractIdSchema,
+        message_id: ContractIdSchema.optional()
+      }).strict(),
+      external_exports.object({
+        kind: external_exports.literal("action"),
+        action_id: ContractIdSchema,
+        execution_id: ContractIdSchema.optional()
+      }).strict()
+    ]);
+    CONTEXT_CAPABILITIES = [
+      "explore",
+      "explain",
+      "research",
+      "decide",
+      "plan",
+      "act",
+      "review"
+    ];
+    ContextCapabilityV1Schema = external_exports.enum(CONTEXT_CAPABILITIES);
+    ContextAudienceV1Schema = external_exports.object({
+      kind: external_exports.enum(["private", "team", "room", "external", "public"]),
+      /** Memlin or mapped external principals allowed to receive this bundle. */
+      participant_ids: external_exports.array(ContractIdSchema).max(500).default([]),
+      /** Exact room or external tenant/channel boundary for scoped audiences. */
+      context_id: ContractIdSchema.optional()
+    }).strict().superRefine((audience, ctx) => {
+      if (audience.kind === "public" && audience.participant_ids.length > 0) {
+        ctx.addIssue({
+          code: external_exports.ZodIssueCode.custom,
+          path: ["participant_ids"],
+          message: "public audiences cannot name private participants"
+        });
+      }
+      if (audience.kind === "private" && audience.participant_ids.length !== 1) {
+        ctx.addIssue({
+          code: external_exports.ZodIssueCode.custom,
+          path: ["participant_ids"],
+          message: "private audiences must name exactly one recipient"
+        });
+      }
+      if ((audience.kind === "room" || audience.kind === "external") && audience.participant_ids.length === 0) {
+        ctx.addIssue({
+          code: external_exports.ZodIssueCode.custom,
+          path: ["participant_ids"],
+          message: `${audience.kind} audiences must name every recipient`
+        });
+      }
+      if ((audience.kind === "room" || audience.kind === "external") && !audience.context_id) {
+        ctx.addIssue({
+          code: external_exports.ZodIssueCode.custom,
+          path: ["context_id"],
+          message: `${audience.kind} audiences require an exact context boundary`
+        });
+      }
+    });
+    ContextManifestV1Schema = external_exports.object({
+      version: external_exports.literal(CONTEXT_CONTRACT_VERSION),
+      account_id: external_exports.string().uuid(),
+      /** The only location that receives saves and navigation by default. */
+      home: ContextReferenceV1Schema,
+      /** The only location whose governance and funding policy controls the run. */
+      policy_anchor: ContextReferenceV1Schema,
+      /** Additional read-only retrieval contexts. */
+      linked_contexts: external_exports.array(ContextReferenceV1Schema).max(64).default([]),
+      /** Current object within the authorized contexts; null means no narrower focus. */
+      focus: ContextFocusV1Schema.nullable(),
+      /** Declared purpose used by providers, policy, safety, and audit layers. */
+      capability: ContextCapabilityV1Schema,
+      audience: ContextAudienceV1Schema,
+      /** ACL/policy snapshot identifier supplied by the authoritative server. */
+      acl_revision: external_exports.string().min(1).max(256)
+    }).strict().superRefine((manifest, ctx) => {
+      const seen = /* @__PURE__ */ new Map();
+      const references = [
+        { ref: manifest.home, path: ["home"], location: "home" },
+        {
+          ref: manifest.policy_anchor,
+          path: ["policy_anchor"],
+          location: "policy_anchor"
+        },
+        ...manifest.linked_contexts.map((ref2, index) => ({
+          ref: ref2,
+          path: ["linked_contexts", index],
+          location: `linked_contexts.${index}`
+        }))
+      ];
+      references.forEach(({ ref: ref2, path: path29, location }) => {
+        const identity = contextReferenceIdentityKey(ref2);
+        const prior = seen.get(identity);
+        if (prior && prior.revision !== ref2.revision) {
+          ctx.addIssue({
+            code: external_exports.ZodIssueCode.custom,
+            path: path29,
+            message: `context ${identity} has conflicting revisions in ${prior.location} and ${location}`
+          });
+        } else if (prior && location.startsWith("linked_contexts.")) {
+          ctx.addIssue({
+            code: external_exports.ZodIssueCode.custom,
+            path: path29,
+            message: `duplicate linked context ${identity}`
+          });
+        }
+        if (!prior) seen.set(identity, { revision: ref2.revision, location });
+      });
+    });
+    ExecutionActorV1Schema = external_exports.object({
+      type: external_exports.enum(["human", "service", "agent", "end_user", "connector"]),
+      id: ContractIdSchema
+    }).strict();
+    ExecutionPrincipalV1Schema = external_exports.object({
+      version: external_exports.literal(CONTEXT_CONTRACT_VERSION),
+      account_id: external_exports.string().uuid(),
+      actor: ExecutionActorV1Schema,
+      /** Explicit delegation chain; never collapse this into actor.id. */
+      on_behalf_of: ExecutionActorV1Schema.optional(),
+      credential: external_exports.object({
+        id: ContractIdSchema,
+        scopes: external_exports.array(ContractKeySchema).max(256),
+        expires_at: IsoDateSchema.optional()
+      }).strict(),
+      installation: external_exports.object({
+        id: ContractIdSchema,
+        trust: external_exports.enum(["verified", "reported"])
+      }).strict().optional(),
+      external: external_exports.object({
+        provider: ContractKeySchema,
+        tenant_id: ContractIdSchema,
+        subject_id: ContractIdSchema,
+        mapped_user_id: external_exports.string().uuid().optional()
+      }).strict().optional(),
+      session_id: ContractIdSchema.optional()
+    }).strict();
+    EvidenceScoreV1Schema = external_exports.object({
+      semantic: external_exports.number().finite().optional(),
+      lexical: external_exports.number().finite().optional(),
+      provider: external_exports.number().finite().optional(),
+      freshness: external_exports.number().finite().optional(),
+      /** Populated only by the resolver, never trusted from an external source. */
+      final: external_exports.number().finite().optional()
+    }).strict();
+    EvidenceProvenanceV1Schema = external_exports.object({
+      canonical_uri: external_exports.string().url().max(4096).optional(),
+      source_version: external_exports.string().min(1).max(512).optional(),
+      author: external_exports.string().min(1).max(512).optional(),
+      occurred_at: IsoDateSchema.optional(),
+      retrieved_at: IsoDateSchema,
+      locator: external_exports.string().min(1).max(4096).optional(),
+      content_hash: Sha256Schema,
+      rights: external_exports.string().min(1).max(512).optional()
+    }).strict();
+    EvidenceSecurityV1Schema = external_exports.object({
+      audience: external_exports.enum(["private", "team", "room", "external", "public"]),
+      classification: external_exports.enum(["public", "internal", "confidential", "restricted"]),
+      policy_tags: external_exports.array(ContractKeySchema).max(64).default([]),
+      /** Principals authorized by the provider for this exact evidence revision. */
+      authorized_principal_ids: external_exports.array(ContractIdSchema).max(500).default([]),
+      /** Exact room or external boundary when evidence is scoped below a team. */
+      audience_context_id: ContractIdSchema.optional(),
+      /** Server-observed ACL revision used to reject stale recipient decisions. */
+      acl_revision: external_exports.string().min(1).max(256).optional()
+    }).strict().superRefine((security, ctx) => {
+      if (security.audience === "private" && security.authorized_principal_ids.length !== 1) {
+        ctx.addIssue({
+          code: external_exports.ZodIssueCode.custom,
+          path: ["authorized_principal_ids"],
+          message: "private evidence must bind exactly one authorized recipient"
+        });
+      }
+      if ((security.audience === "room" || security.audience === "external") && security.authorized_principal_ids.length === 0) {
+        ctx.addIssue({
+          code: external_exports.ZodIssueCode.custom,
+          path: ["authorized_principal_ids"],
+          message: `${security.audience} evidence must bind its authorized recipients`
+        });
+      }
+      if ((security.audience === "room" || security.audience === "external") && !security.audience_context_id) {
+        ctx.addIssue({
+          code: external_exports.ZodIssueCode.custom,
+          path: ["audience_context_id"],
+          message: `${security.audience} evidence must bind its exact context`
+        });
+      }
+      if (security.audience !== "public" && !security.acl_revision) {
+        ctx.addIssue({
+          code: external_exports.ZodIssueCode.custom,
+          path: ["acl_revision"],
+          message: "non-public evidence must bind an exact ACL revision"
+        });
+      }
+    });
+    EvidenceCandidateV1Schema = external_exports.object({
+      version: external_exports.literal(CONTEXT_CONTRACT_VERSION),
+      id: ContractIdSchema,
+      provider_id: ContractKeySchema,
+      /** Governing context used for authorization, not merely a display parent. */
+      context_ref: ContextReferenceV1Schema,
+      kind: ContractKeySchema,
+      title: external_exports.string().min(1).max(1024),
+      content: external_exports.string().max(2e6),
+      score: EvidenceScoreV1Schema.default({}),
+      provenance: EvidenceProvenanceV1Schema,
+      security: EvidenceSecurityV1Schema,
+      embedding_profile_id: ContractIdSchema.optional(),
+      estimated_tokens: external_exports.number().int().nonnegative().optional(),
+      metadata: external_exports.record(ContractJsonValueSchema).default({})
+    }).strict();
+    OmittedContextV1Schema = external_exports.object({
+      context_ref: ContextReferenceV1Schema,
+      reason_code: ContractKeySchema,
+      reason: external_exports.string().min(1).max(1024).optional()
+    }).strict();
+    ProviderCoverageV1Schema = external_exports.object({
+      provider_id: ContractKeySchema,
+      provider_version: external_exports.string().min(1).max(128),
+      status: external_exports.enum(["complete", "partial", "unavailable"]),
+      attempted_contexts: external_exports.array(ContextReferenceV1Schema).max(128),
+      covered_contexts: external_exports.array(ContextReferenceV1Schema).max(128),
+      omitted_contexts: external_exports.array(OmittedContextV1Schema).max(128).default([]),
+      reason_code: ContractKeySchema.optional(),
+      reason: external_exports.string().min(1).max(2048).optional(),
+      truncated: external_exports.boolean().default(false),
+      started_at: IsoDateSchema,
+      completed_at: IsoDateSchema
+    }).strict();
+    ProviderReceiptV1Schema = external_exports.object({
+      provider_id: ContractKeySchema,
+      provider_version: external_exports.string().min(1).max(128),
+      request_hash: Sha256Schema,
+      /** Exact policy snapshot returned by provider authorization. */
+      policy_revision: external_exports.string().min(1).max(256),
+      latency_ms: external_exports.number().int().nonnegative(),
+      retrieved_at: IsoDateSchema,
+      source_revision: external_exports.string().min(1).max(512).optional(),
+      credential_binding_id: ContractIdSchema.optional(),
+      cost_microunits: external_exports.number().int().nonnegative().optional()
+    }).strict();
+    RequiredCoreLaneStatusV1Schema = external_exports.object({
+      status: external_exports.enum(["not_evaluated", "complete", "partial", "unavailable", "not_applicable"]),
+      expected_ids: external_exports.array(ContractIdSchema).max(1e4).default([]),
+      delivered_ids: external_exports.array(ContractIdSchema).max(1e4).default([]),
+      missing_ids: external_exports.array(ContractIdSchema).max(1e4).default([]),
+      errors: external_exports.array(external_exports.string().min(1).max(2048)).max(256).default([])
+    }).strict().superRefine((lane, ctx) => {
+      const delivered = new Set(lane.delivered_ids);
+      const overlap = lane.missing_ids.find((id) => delivered.has(id));
+      if (overlap) {
+        ctx.addIssue({
+          code: external_exports.ZodIssueCode.custom,
+          path: ["missing_ids"],
+          message: `required core item ${overlap} cannot be both delivered and missing`
+        });
+      }
+      if (lane.status === "complete" && (lane.missing_ids.length > 0 || lane.errors.length > 0)) {
+        ctx.addIssue({
+          code: external_exports.ZodIssueCode.custom,
+          path: ["status"],
+          message: "complete required core status cannot contain missing items or errors"
+        });
+      }
+    });
+    RequiredCoreStatusV1Schema = external_exports.object({
+      /** Required documents selected through the policy/governance chain. */
+      governance: RequiredCoreLaneStatusV1Schema,
+      /** The Project Brain overview, when the policy anchor is a Project. */
+      project_overview: RequiredCoreLaneStatusV1Schema
+    }).strict();
+    EvidenceReferenceV1Schema = external_exports.object({
+      provider_id: ContractKeySchema,
+      evidence_id: ContractIdSchema,
+      source_version: external_exports.string().min(1).max(512).optional()
+    }).strict();
+    ContextConflictV1Schema = external_exports.object({
+      id: ContractIdSchema,
+      kind: ContractKeySchema,
+      summary: external_exports.string().min(1).max(4096),
+      evidence_refs: external_exports.array(EvidenceReferenceV1Schema).min(2).max(64),
+      status: external_exports.enum(["unresolved", "resolved"]),
+      resolution_evidence_ref: EvidenceReferenceV1Schema.optional()
+    }).strict();
+    BundleOmissionSubjectV1Schema = external_exports.discriminatedUnion("kind", [
+      external_exports.object({ kind: external_exports.literal("context"), context_ref: ContextReferenceV1Schema }).strict(),
+      external_exports.object({ kind: external_exports.literal("provider"), provider_id: ContractKeySchema }).strict(),
+      external_exports.object({
+        kind: external_exports.literal("evidence"),
+        evidence_ref: EvidenceReferenceV1Schema
+      }).strict(),
+      external_exports.object({
+        kind: external_exports.literal("required_core"),
+        lane: external_exports.enum(["governance", "project_overview"]),
+        item_id: ContractIdSchema.optional()
+      }).strict()
+    ]);
+    BundleOmissionV1Schema = external_exports.object({
+      subject: BundleOmissionSubjectV1Schema,
+      reason_code: ContractKeySchema,
+      reason: external_exports.string().min(1).max(2048).optional(),
+      estimated_tokens: external_exports.number().int().nonnegative().optional()
+    }).strict();
+    EvidenceRetractionV1Schema = external_exports.object({
+      evidence_ref: EvidenceReferenceV1Schema,
+      reason_code: ContractKeySchema,
+      reason: external_exports.string().min(1).max(2048).optional(),
+      retracted_at: IsoDateSchema,
+      replacement_evidence_ref: EvidenceReferenceV1Schema.optional()
+    }).strict();
+    ContextSafetyFindingV1Schema = external_exports.object({
+      code: ContractKeySchema,
+      severity: external_exports.enum(["info", "warning", "error"]),
+      message: external_exports.string().min(1).max(2048).optional(),
+      evidence_refs: external_exports.array(EvidenceReferenceV1Schema).max(64).default([])
+    }).strict();
+    ContextSafetyStateV1Schema = external_exports.object({
+      status: external_exports.enum(["not_evaluated", "clear", "review_required", "blocked"]),
+      policy_tags: external_exports.array(ContractKeySchema).max(128).default([]),
+      findings: external_exports.array(ContextSafetyFindingV1Schema).max(256).default([]),
+      evaluated_at: IsoDateSchema.optional(),
+      evaluator_id: ContractIdSchema.optional()
+    }).strict();
+    ContextTokenAccountingV1Schema = external_exports.object({
+      /** Null means this stage was not given a token limit. */
+      limit: external_exports.number().int().nonnegative().nullable().default(null),
+      used: external_exports.number().int().nonnegative().default(0),
+      reserved: external_exports.number().int().nonnegative().default(0),
+      omitted: external_exports.number().int().nonnegative().default(0),
+      truncated: external_exports.boolean().default(false)
+    }).strict();
+    ContextBundleV1Schema = external_exports.object({
+      version: external_exports.literal(CONTEXT_CONTRACT_VERSION),
+      /** Content-addressed ID of this exact retrieval result. */
+      bundle_id: Sha256Schema,
+      stage: external_exports.enum(["retrieved", "resolved"]),
+      manifest: ContextManifestV1Schema,
+      manifest_hash: Sha256Schema,
+      query: external_exports.string().min(1).max(4e3),
+      requested_kinds: external_exports.array(ContractKeySchema).max(128),
+      created_at: IsoDateSchema,
+      evidence: external_exports.array(EvidenceCandidateV1Schema).max(1e4),
+      coverage: external_exports.array(ProviderCoverageV1Schema).max(256),
+      receipts: external_exports.array(ProviderReceiptV1Schema).max(256),
+      required_core_status: RequiredCoreStatusV1Schema.default({
+        governance: {
+          status: "not_evaluated",
+          expected_ids: [],
+          delivered_ids: [],
+          missing_ids: [],
+          errors: []
+        },
+        project_overview: {
+          status: "not_evaluated",
+          expected_ids: [],
+          delivered_ids: [],
+          missing_ids: [],
+          errors: []
+        }
+      }),
+      conflicts: external_exports.array(ContextConflictV1Schema).max(1e3).default([]),
+      omissions: external_exports.array(BundleOmissionV1Schema).max(1e4).default([]),
+      retractions: external_exports.array(EvidenceRetractionV1Schema).max(1e4).default([]),
+      safety: ContextSafetyStateV1Schema.default({
+        status: "not_evaluated",
+        policy_tags: [],
+        findings: []
+      }),
+      token_accounting: ContextTokenAccountingV1Schema.default({
+        limit: null,
+        used: 0,
+        reserved: 0,
+        omitted: 0,
+        truncated: false
+      }),
+      warnings: external_exports.array(external_exports.string().min(1).max(2048)).max(256).default([]),
+      resolver_audit_id: ContractIdSchema.optional()
+    }).strict().superRefine((bundle, ctx) => {
+      const contextKeys = new Set(
+        contextReferencesFromManifestV1(bundle.manifest).map(contextReferenceKey)
+      );
+      bundle.evidence.forEach((candidate, index) => {
+        if (!contextKeys.has(contextReferenceKey(candidate.context_ref))) {
+          ctx.addIssue({
+            code: external_exports.ZodIssueCode.custom,
+            path: ["evidence", index, "context_ref"],
+            message: "bundle evidence is outside the exact manifest contexts"
+          });
+          return;
+        }
+        if (!evidenceCanReachContextAudienceV1(
+          candidate.security,
+          bundle.manifest,
+          candidate.context_ref
+        )) {
+          ctx.addIssue({
+            code: external_exports.ZodIssueCode.custom,
+            path: ["evidence", index, "security"],
+            message: `bundle evidence is not permitted for the ${bundle.manifest.audience.kind} audience`
+          });
+        }
+      });
+      bundle.coverage.forEach((coverage, coverageIndex) => {
+        const references = [
+          ...coverage.attempted_contexts.map((ref2, index) => ({
+            ref: ref2,
+            path: ["coverage", coverageIndex, "attempted_contexts", index]
+          })),
+          ...coverage.covered_contexts.map((ref2, index) => ({
+            ref: ref2,
+            path: ["coverage", coverageIndex, "covered_contexts", index]
+          })),
+          ...coverage.omitted_contexts.map((entry, index) => ({
+            ref: entry.context_ref,
+            path: ["coverage", coverageIndex, "omitted_contexts", index, "context_ref"]
+          }))
+        ];
+        for (const { ref: ref2, path: path29 } of references) {
+          if (!contextKeys.has(contextReferenceKey(ref2))) {
+            ctx.addIssue({
+              code: external_exports.ZodIssueCode.custom,
+              path: path29,
+              message: "provider coverage is outside the exact manifest contexts"
+            });
+          }
+        }
+      });
+      bundle.receipts.forEach((receipt, index) => {
+        if (receipt.policy_revision !== bundle.manifest.acl_revision) {
+          ctx.addIssue({
+            code: external_exports.ZodIssueCode.custom,
+            path: ["receipts", index, "policy_revision"],
+            message: "provider receipt policy revision must match the bundle ACL revision"
+          });
+        }
+      });
+    });
+  }
+});
+
+// packages/shared/dist/checkpoint-selector.js
+function isCheckpointNativeHost(value) {
+  return typeof value === "string" && NATIVE_HOSTS.some((host) => host === value);
+}
+function isRawCheckpointSessionId(value) {
+  return typeof value === "string" && /^(?!ck2\.)[a-z0-9][a-z0-9._:-]{0,255}$/i.test(value);
+}
+var NATIVE_HOSTS;
+var init_checkpoint_selector = __esm({
+  "packages/shared/dist/checkpoint-selector.js"() {
+    "use strict";
+    init_context_engine();
+    NATIVE_HOSTS = ["claude-code", "codex", "cursor", "antigravity", "windsurf", "vscode"];
   }
 });
 
@@ -8963,10 +9499,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path28) {
-  if (!path28)
+function getElementAtPath(obj, path29) {
+  if (!path29)
     return obj;
-  return path28.reduce((acc, key) => acc?.[key], obj);
+  return path29.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -9215,11 +9751,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path28, issues) {
+function prefixIssues(path29, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path28);
+    iss.path.unshift(path29);
     return iss;
   });
 }
@@ -9408,7 +9944,7 @@ function treeifyError(error40, _mapper) {
     return issue2.message;
   };
   const result = { errors: [] };
-  const processError = (error41, path28 = []) => {
+  const processError = (error41, path29 = []) => {
     var _a, _b;
     for (const issue2 of error41.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
@@ -9418,7 +9954,7 @@ function treeifyError(error40, _mapper) {
       } else if (issue2.code === "invalid_element") {
         processError({ issues: issue2.issues }, issue2.path);
       } else {
-        const fullpath = [...path28, ...issue2.path];
+        const fullpath = [...path29, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -9448,9 +9984,9 @@ function treeifyError(error40, _mapper) {
   processError(error40);
   return result;
 }
-function toDotPath(path28) {
+function toDotPath(path29) {
   const segs = [];
-  for (const seg of path28) {
+  for (const seg of path29) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -21080,526 +21616,6 @@ var init_memory_taxonomy = __esm({
   }
 });
 
-// packages/shared/dist/context-engine.js
-function contextReferenceKey(ref2) {
-  return `${ref2.provider_id ?? "memlin"}\0${ref2.type}\0${ref2.id}\0${ref2.revision ?? ""}`;
-}
-function contextReferenceIdentityKey(ref2) {
-  return `${ref2.provider_id ?? "memlin"}\0${ref2.type}\0${ref2.id}`;
-}
-function contextReferencesFromManifestV1(manifest) {
-  const byKey = /* @__PURE__ */ new Map();
-  for (const ref2 of [manifest.home, manifest.policy_anchor, ...manifest.linked_contexts]) {
-    byKey.set(contextReferenceKey(ref2), ref2);
-  }
-  return [...byKey.values()];
-}
-function evidenceCanReachContextAudienceV1(security, manifest, sourceContext) {
-  const sourceAudience = security.audience;
-  const audience = manifest.audience;
-  if (sourceAudience === "public") return security.classification === "public";
-  if (security.acl_revision !== manifest.acl_revision || audience.kind === "public") return false;
-  const authorizedPrincipals = new Set(security.authorized_principal_ids);
-  const recipientsAreBound = audience.participant_ids.length > 0 && audience.participant_ids.every((participantId) => authorizedPrincipals.has(participantId));
-  const exactAudienceContext = security.audience_context_id === audience.context_id;
-  const exactPrivateSourceContext = Boolean(security.audience_context_id) && sourceContext.id === security.audience_context_id && (sourceAudience === "room" && sourceContext.type === "room" || sourceAudience === "external" && sourceContext.type === "external_collection");
-  const audienceAllowed = audience.kind === "external" ? sourceAudience === "external" && exactAudienceContext && recipientsAreBound : audience.kind === "team" ? sourceAudience === "team" : audience.kind === "room" ? sourceAudience === "room" && exactAudienceContext && recipientsAreBound || sourceAudience === "team" && recipientsAreBound : sourceAudience === "team" || sourceAudience === "private" && recipientsAreBound || (sourceAudience === "room" || sourceAudience === "external") && exactPrivateSourceContext && recipientsAreBound;
-  if (!audienceAllowed) return false;
-  if (security.classification === "restricted") {
-    return (audience.kind === "private" || audience.kind === "room") && recipientsAreBound;
-  }
-  return true;
-}
-var CONTEXT_CONTRACT_VERSION, ContractIdSchema, ContractKeySchema, Sha256Schema, IsoDateSchema, ContractJsonValueSchema, ContextReferenceV1Schema, ContextFocusV1Schema, CONTEXT_CAPABILITIES, ContextCapabilityV1Schema, ContextAudienceV1Schema, ContextManifestV1Schema, ExecutionActorV1Schema, ExecutionPrincipalV1Schema, EvidenceScoreV1Schema, EvidenceProvenanceV1Schema, EvidenceSecurityV1Schema, EvidenceCandidateV1Schema, OmittedContextV1Schema, ProviderCoverageV1Schema, ProviderReceiptV1Schema, RequiredCoreLaneStatusV1Schema, RequiredCoreStatusV1Schema, EvidenceReferenceV1Schema, ContextConflictV1Schema, BundleOmissionSubjectV1Schema, BundleOmissionV1Schema, EvidenceRetractionV1Schema, ContextSafetyFindingV1Schema, ContextSafetyStateV1Schema, ContextTokenAccountingV1Schema, ContextBundleV1Schema;
-var init_context_engine = __esm({
-  "packages/shared/dist/context-engine.js"() {
-    "use strict";
-    init_zod();
-    CONTEXT_CONTRACT_VERSION = 1;
-    ContractIdSchema = external_exports.string().min(1).max(256);
-    ContractKeySchema = external_exports.string().min(1).max(128).regex(/^[a-z][a-z0-9._:-]*$/, "must be a lowercase namespaced identifier");
-    Sha256Schema = external_exports.string().regex(/^[a-f0-9]{64}$/, "must be a lowercase SHA-256 digest");
-    IsoDateSchema = external_exports.string().datetime({ offset: true });
-    ContractJsonValueSchema = external_exports.lazy(
-      () => external_exports.union([
-        external_exports.null(),
-        external_exports.boolean(),
-        external_exports.number().finite(),
-        external_exports.string(),
-        external_exports.array(ContractJsonValueSchema),
-        external_exports.record(ContractJsonValueSchema)
-      ])
-    );
-    ContextReferenceV1Schema = external_exports.object({
-      type: ContractKeySchema,
-      id: ContractIdSchema,
-      /** Provider namespace for identifiers that are not native Memlin IDs. */
-      provider_id: ContractKeySchema.optional(),
-      /** Source-side revision used to invalidate stale manifests and bundles. */
-      revision: external_exports.string().min(1).max(256).optional()
-    }).strict();
-    ContextFocusV1Schema = external_exports.discriminatedUnion("kind", [
-      external_exports.object({
-        kind: external_exports.literal("thought"),
-        thought_id: ContractIdSchema,
-        revision: external_exports.string().min(1).max(256).optional()
-      }).strict(),
-      external_exports.object({
-        kind: external_exports.literal("card"),
-        thought_id: ContractIdSchema,
-        card_id: ContractIdSchema,
-        map_id: ContractIdSchema.optional(),
-        revision: external_exports.string().min(1).max(256).optional()
-      }).strict(),
-      external_exports.object({
-        kind: external_exports.literal("resource"),
-        resource_id: ContractIdSchema,
-        version: external_exports.string().min(1).max(512).optional(),
-        locator: external_exports.string().min(1).max(4096).optional()
-      }).strict(),
-      external_exports.object({
-        kind: external_exports.literal("jira_issue"),
-        provider_binding_id: ContractIdSchema,
-        issue_key: ContractIdSchema,
-        source_revision: external_exports.string().min(1).max(512).optional()
-      }).strict(),
-      external_exports.object({
-        kind: external_exports.literal("conversation"),
-        conversation_id: ContractIdSchema,
-        message_id: ContractIdSchema.optional()
-      }).strict(),
-      external_exports.object({
-        kind: external_exports.literal("action"),
-        action_id: ContractIdSchema,
-        execution_id: ContractIdSchema.optional()
-      }).strict()
-    ]);
-    CONTEXT_CAPABILITIES = [
-      "explore",
-      "explain",
-      "research",
-      "decide",
-      "plan",
-      "act",
-      "review"
-    ];
-    ContextCapabilityV1Schema = external_exports.enum(CONTEXT_CAPABILITIES);
-    ContextAudienceV1Schema = external_exports.object({
-      kind: external_exports.enum(["private", "team", "room", "external", "public"]),
-      /** Memlin or mapped external principals allowed to receive this bundle. */
-      participant_ids: external_exports.array(ContractIdSchema).max(500).default([]),
-      /** Exact room or external tenant/channel boundary for scoped audiences. */
-      context_id: ContractIdSchema.optional()
-    }).strict().superRefine((audience, ctx) => {
-      if (audience.kind === "public" && audience.participant_ids.length > 0) {
-        ctx.addIssue({
-          code: external_exports.ZodIssueCode.custom,
-          path: ["participant_ids"],
-          message: "public audiences cannot name private participants"
-        });
-      }
-      if (audience.kind === "private" && audience.participant_ids.length !== 1) {
-        ctx.addIssue({
-          code: external_exports.ZodIssueCode.custom,
-          path: ["participant_ids"],
-          message: "private audiences must name exactly one recipient"
-        });
-      }
-      if ((audience.kind === "room" || audience.kind === "external") && audience.participant_ids.length === 0) {
-        ctx.addIssue({
-          code: external_exports.ZodIssueCode.custom,
-          path: ["participant_ids"],
-          message: `${audience.kind} audiences must name every recipient`
-        });
-      }
-      if ((audience.kind === "room" || audience.kind === "external") && !audience.context_id) {
-        ctx.addIssue({
-          code: external_exports.ZodIssueCode.custom,
-          path: ["context_id"],
-          message: `${audience.kind} audiences require an exact context boundary`
-        });
-      }
-    });
-    ContextManifestV1Schema = external_exports.object({
-      version: external_exports.literal(CONTEXT_CONTRACT_VERSION),
-      account_id: external_exports.string().uuid(),
-      /** The only location that receives saves and navigation by default. */
-      home: ContextReferenceV1Schema,
-      /** The only location whose governance and funding policy controls the run. */
-      policy_anchor: ContextReferenceV1Schema,
-      /** Additional read-only retrieval contexts. */
-      linked_contexts: external_exports.array(ContextReferenceV1Schema).max(64).default([]),
-      /** Current object within the authorized contexts; null means no narrower focus. */
-      focus: ContextFocusV1Schema.nullable(),
-      /** Declared purpose used by providers, policy, safety, and audit layers. */
-      capability: ContextCapabilityV1Schema,
-      audience: ContextAudienceV1Schema,
-      /** ACL/policy snapshot identifier supplied by the authoritative server. */
-      acl_revision: external_exports.string().min(1).max(256)
-    }).strict().superRefine((manifest, ctx) => {
-      const seen = /* @__PURE__ */ new Map();
-      const references = [
-        { ref: manifest.home, path: ["home"], location: "home" },
-        {
-          ref: manifest.policy_anchor,
-          path: ["policy_anchor"],
-          location: "policy_anchor"
-        },
-        ...manifest.linked_contexts.map((ref2, index) => ({
-          ref: ref2,
-          path: ["linked_contexts", index],
-          location: `linked_contexts.${index}`
-        }))
-      ];
-      references.forEach(({ ref: ref2, path: path28, location }) => {
-        const identity = contextReferenceIdentityKey(ref2);
-        const prior = seen.get(identity);
-        if (prior && prior.revision !== ref2.revision) {
-          ctx.addIssue({
-            code: external_exports.ZodIssueCode.custom,
-            path: path28,
-            message: `context ${identity} has conflicting revisions in ${prior.location} and ${location}`
-          });
-        } else if (prior && location.startsWith("linked_contexts.")) {
-          ctx.addIssue({
-            code: external_exports.ZodIssueCode.custom,
-            path: path28,
-            message: `duplicate linked context ${identity}`
-          });
-        }
-        if (!prior) seen.set(identity, { revision: ref2.revision, location });
-      });
-    });
-    ExecutionActorV1Schema = external_exports.object({
-      type: external_exports.enum(["human", "service", "agent", "end_user", "connector"]),
-      id: ContractIdSchema
-    }).strict();
-    ExecutionPrincipalV1Schema = external_exports.object({
-      version: external_exports.literal(CONTEXT_CONTRACT_VERSION),
-      account_id: external_exports.string().uuid(),
-      actor: ExecutionActorV1Schema,
-      /** Explicit delegation chain; never collapse this into actor.id. */
-      on_behalf_of: ExecutionActorV1Schema.optional(),
-      credential: external_exports.object({
-        id: ContractIdSchema,
-        scopes: external_exports.array(ContractKeySchema).max(256),
-        expires_at: IsoDateSchema.optional()
-      }).strict(),
-      installation: external_exports.object({
-        id: ContractIdSchema,
-        trust: external_exports.enum(["verified", "reported"])
-      }).strict().optional(),
-      external: external_exports.object({
-        provider: ContractKeySchema,
-        tenant_id: ContractIdSchema,
-        subject_id: ContractIdSchema,
-        mapped_user_id: external_exports.string().uuid().optional()
-      }).strict().optional(),
-      session_id: ContractIdSchema.optional()
-    }).strict();
-    EvidenceScoreV1Schema = external_exports.object({
-      semantic: external_exports.number().finite().optional(),
-      lexical: external_exports.number().finite().optional(),
-      provider: external_exports.number().finite().optional(),
-      freshness: external_exports.number().finite().optional(),
-      /** Populated only by the resolver, never trusted from an external source. */
-      final: external_exports.number().finite().optional()
-    }).strict();
-    EvidenceProvenanceV1Schema = external_exports.object({
-      canonical_uri: external_exports.string().url().max(4096).optional(),
-      source_version: external_exports.string().min(1).max(512).optional(),
-      author: external_exports.string().min(1).max(512).optional(),
-      occurred_at: IsoDateSchema.optional(),
-      retrieved_at: IsoDateSchema,
-      locator: external_exports.string().min(1).max(4096).optional(),
-      content_hash: Sha256Schema,
-      rights: external_exports.string().min(1).max(512).optional()
-    }).strict();
-    EvidenceSecurityV1Schema = external_exports.object({
-      audience: external_exports.enum(["private", "team", "room", "external", "public"]),
-      classification: external_exports.enum(["public", "internal", "confidential", "restricted"]),
-      policy_tags: external_exports.array(ContractKeySchema).max(64).default([]),
-      /** Principals authorized by the provider for this exact evidence revision. */
-      authorized_principal_ids: external_exports.array(ContractIdSchema).max(500).default([]),
-      /** Exact room or external boundary when evidence is scoped below a team. */
-      audience_context_id: ContractIdSchema.optional(),
-      /** Server-observed ACL revision used to reject stale recipient decisions. */
-      acl_revision: external_exports.string().min(1).max(256).optional()
-    }).strict().superRefine((security, ctx) => {
-      if (security.audience === "private" && security.authorized_principal_ids.length !== 1) {
-        ctx.addIssue({
-          code: external_exports.ZodIssueCode.custom,
-          path: ["authorized_principal_ids"],
-          message: "private evidence must bind exactly one authorized recipient"
-        });
-      }
-      if ((security.audience === "room" || security.audience === "external") && security.authorized_principal_ids.length === 0) {
-        ctx.addIssue({
-          code: external_exports.ZodIssueCode.custom,
-          path: ["authorized_principal_ids"],
-          message: `${security.audience} evidence must bind its authorized recipients`
-        });
-      }
-      if ((security.audience === "room" || security.audience === "external") && !security.audience_context_id) {
-        ctx.addIssue({
-          code: external_exports.ZodIssueCode.custom,
-          path: ["audience_context_id"],
-          message: `${security.audience} evidence must bind its exact context`
-        });
-      }
-      if (security.audience !== "public" && !security.acl_revision) {
-        ctx.addIssue({
-          code: external_exports.ZodIssueCode.custom,
-          path: ["acl_revision"],
-          message: "non-public evidence must bind an exact ACL revision"
-        });
-      }
-    });
-    EvidenceCandidateV1Schema = external_exports.object({
-      version: external_exports.literal(CONTEXT_CONTRACT_VERSION),
-      id: ContractIdSchema,
-      provider_id: ContractKeySchema,
-      /** Governing context used for authorization, not merely a display parent. */
-      context_ref: ContextReferenceV1Schema,
-      kind: ContractKeySchema,
-      title: external_exports.string().min(1).max(1024),
-      content: external_exports.string().max(2e6),
-      score: EvidenceScoreV1Schema.default({}),
-      provenance: EvidenceProvenanceV1Schema,
-      security: EvidenceSecurityV1Schema,
-      embedding_profile_id: ContractIdSchema.optional(),
-      estimated_tokens: external_exports.number().int().nonnegative().optional(),
-      metadata: external_exports.record(ContractJsonValueSchema).default({})
-    }).strict();
-    OmittedContextV1Schema = external_exports.object({
-      context_ref: ContextReferenceV1Schema,
-      reason_code: ContractKeySchema,
-      reason: external_exports.string().min(1).max(1024).optional()
-    }).strict();
-    ProviderCoverageV1Schema = external_exports.object({
-      provider_id: ContractKeySchema,
-      provider_version: external_exports.string().min(1).max(128),
-      status: external_exports.enum(["complete", "partial", "unavailable"]),
-      attempted_contexts: external_exports.array(ContextReferenceV1Schema).max(128),
-      covered_contexts: external_exports.array(ContextReferenceV1Schema).max(128),
-      omitted_contexts: external_exports.array(OmittedContextV1Schema).max(128).default([]),
-      reason_code: ContractKeySchema.optional(),
-      reason: external_exports.string().min(1).max(2048).optional(),
-      truncated: external_exports.boolean().default(false),
-      started_at: IsoDateSchema,
-      completed_at: IsoDateSchema
-    }).strict();
-    ProviderReceiptV1Schema = external_exports.object({
-      provider_id: ContractKeySchema,
-      provider_version: external_exports.string().min(1).max(128),
-      request_hash: Sha256Schema,
-      /** Exact policy snapshot returned by provider authorization. */
-      policy_revision: external_exports.string().min(1).max(256),
-      latency_ms: external_exports.number().int().nonnegative(),
-      retrieved_at: IsoDateSchema,
-      source_revision: external_exports.string().min(1).max(512).optional(),
-      credential_binding_id: ContractIdSchema.optional(),
-      cost_microunits: external_exports.number().int().nonnegative().optional()
-    }).strict();
-    RequiredCoreLaneStatusV1Schema = external_exports.object({
-      status: external_exports.enum(["not_evaluated", "complete", "partial", "unavailable", "not_applicable"]),
-      expected_ids: external_exports.array(ContractIdSchema).max(1e4).default([]),
-      delivered_ids: external_exports.array(ContractIdSchema).max(1e4).default([]),
-      missing_ids: external_exports.array(ContractIdSchema).max(1e4).default([]),
-      errors: external_exports.array(external_exports.string().min(1).max(2048)).max(256).default([])
-    }).strict().superRefine((lane, ctx) => {
-      const delivered = new Set(lane.delivered_ids);
-      const overlap = lane.missing_ids.find((id) => delivered.has(id));
-      if (overlap) {
-        ctx.addIssue({
-          code: external_exports.ZodIssueCode.custom,
-          path: ["missing_ids"],
-          message: `required core item ${overlap} cannot be both delivered and missing`
-        });
-      }
-      if (lane.status === "complete" && (lane.missing_ids.length > 0 || lane.errors.length > 0)) {
-        ctx.addIssue({
-          code: external_exports.ZodIssueCode.custom,
-          path: ["status"],
-          message: "complete required core status cannot contain missing items or errors"
-        });
-      }
-    });
-    RequiredCoreStatusV1Schema = external_exports.object({
-      /** Required documents selected through the policy/governance chain. */
-      governance: RequiredCoreLaneStatusV1Schema,
-      /** The Project Brain overview, when the policy anchor is a Project. */
-      project_overview: RequiredCoreLaneStatusV1Schema
-    }).strict();
-    EvidenceReferenceV1Schema = external_exports.object({
-      provider_id: ContractKeySchema,
-      evidence_id: ContractIdSchema,
-      source_version: external_exports.string().min(1).max(512).optional()
-    }).strict();
-    ContextConflictV1Schema = external_exports.object({
-      id: ContractIdSchema,
-      kind: ContractKeySchema,
-      summary: external_exports.string().min(1).max(4096),
-      evidence_refs: external_exports.array(EvidenceReferenceV1Schema).min(2).max(64),
-      status: external_exports.enum(["unresolved", "resolved"]),
-      resolution_evidence_ref: EvidenceReferenceV1Schema.optional()
-    }).strict();
-    BundleOmissionSubjectV1Schema = external_exports.discriminatedUnion("kind", [
-      external_exports.object({ kind: external_exports.literal("context"), context_ref: ContextReferenceV1Schema }).strict(),
-      external_exports.object({ kind: external_exports.literal("provider"), provider_id: ContractKeySchema }).strict(),
-      external_exports.object({
-        kind: external_exports.literal("evidence"),
-        evidence_ref: EvidenceReferenceV1Schema
-      }).strict(),
-      external_exports.object({
-        kind: external_exports.literal("required_core"),
-        lane: external_exports.enum(["governance", "project_overview"]),
-        item_id: ContractIdSchema.optional()
-      }).strict()
-    ]);
-    BundleOmissionV1Schema = external_exports.object({
-      subject: BundleOmissionSubjectV1Schema,
-      reason_code: ContractKeySchema,
-      reason: external_exports.string().min(1).max(2048).optional(),
-      estimated_tokens: external_exports.number().int().nonnegative().optional()
-    }).strict();
-    EvidenceRetractionV1Schema = external_exports.object({
-      evidence_ref: EvidenceReferenceV1Schema,
-      reason_code: ContractKeySchema,
-      reason: external_exports.string().min(1).max(2048).optional(),
-      retracted_at: IsoDateSchema,
-      replacement_evidence_ref: EvidenceReferenceV1Schema.optional()
-    }).strict();
-    ContextSafetyFindingV1Schema = external_exports.object({
-      code: ContractKeySchema,
-      severity: external_exports.enum(["info", "warning", "error"]),
-      message: external_exports.string().min(1).max(2048).optional(),
-      evidence_refs: external_exports.array(EvidenceReferenceV1Schema).max(64).default([])
-    }).strict();
-    ContextSafetyStateV1Schema = external_exports.object({
-      status: external_exports.enum(["not_evaluated", "clear", "review_required", "blocked"]),
-      policy_tags: external_exports.array(ContractKeySchema).max(128).default([]),
-      findings: external_exports.array(ContextSafetyFindingV1Schema).max(256).default([]),
-      evaluated_at: IsoDateSchema.optional(),
-      evaluator_id: ContractIdSchema.optional()
-    }).strict();
-    ContextTokenAccountingV1Schema = external_exports.object({
-      /** Null means this stage was not given a token limit. */
-      limit: external_exports.number().int().nonnegative().nullable().default(null),
-      used: external_exports.number().int().nonnegative().default(0),
-      reserved: external_exports.number().int().nonnegative().default(0),
-      omitted: external_exports.number().int().nonnegative().default(0),
-      truncated: external_exports.boolean().default(false)
-    }).strict();
-    ContextBundleV1Schema = external_exports.object({
-      version: external_exports.literal(CONTEXT_CONTRACT_VERSION),
-      /** Content-addressed ID of this exact retrieval result. */
-      bundle_id: Sha256Schema,
-      stage: external_exports.enum(["retrieved", "resolved"]),
-      manifest: ContextManifestV1Schema,
-      manifest_hash: Sha256Schema,
-      query: external_exports.string().min(1).max(4e3),
-      requested_kinds: external_exports.array(ContractKeySchema).max(128),
-      created_at: IsoDateSchema,
-      evidence: external_exports.array(EvidenceCandidateV1Schema).max(1e4),
-      coverage: external_exports.array(ProviderCoverageV1Schema).max(256),
-      receipts: external_exports.array(ProviderReceiptV1Schema).max(256),
-      required_core_status: RequiredCoreStatusV1Schema.default({
-        governance: {
-          status: "not_evaluated",
-          expected_ids: [],
-          delivered_ids: [],
-          missing_ids: [],
-          errors: []
-        },
-        project_overview: {
-          status: "not_evaluated",
-          expected_ids: [],
-          delivered_ids: [],
-          missing_ids: [],
-          errors: []
-        }
-      }),
-      conflicts: external_exports.array(ContextConflictV1Schema).max(1e3).default([]),
-      omissions: external_exports.array(BundleOmissionV1Schema).max(1e4).default([]),
-      retractions: external_exports.array(EvidenceRetractionV1Schema).max(1e4).default([]),
-      safety: ContextSafetyStateV1Schema.default({
-        status: "not_evaluated",
-        policy_tags: [],
-        findings: []
-      }),
-      token_accounting: ContextTokenAccountingV1Schema.default({
-        limit: null,
-        used: 0,
-        reserved: 0,
-        omitted: 0,
-        truncated: false
-      }),
-      warnings: external_exports.array(external_exports.string().min(1).max(2048)).max(256).default([]),
-      resolver_audit_id: ContractIdSchema.optional()
-    }).strict().superRefine((bundle, ctx) => {
-      const contextKeys = new Set(
-        contextReferencesFromManifestV1(bundle.manifest).map(contextReferenceKey)
-      );
-      bundle.evidence.forEach((candidate, index) => {
-        if (!contextKeys.has(contextReferenceKey(candidate.context_ref))) {
-          ctx.addIssue({
-            code: external_exports.ZodIssueCode.custom,
-            path: ["evidence", index, "context_ref"],
-            message: "bundle evidence is outside the exact manifest contexts"
-          });
-          return;
-        }
-        if (!evidenceCanReachContextAudienceV1(
-          candidate.security,
-          bundle.manifest,
-          candidate.context_ref
-        )) {
-          ctx.addIssue({
-            code: external_exports.ZodIssueCode.custom,
-            path: ["evidence", index, "security"],
-            message: `bundle evidence is not permitted for the ${bundle.manifest.audience.kind} audience`
-          });
-        }
-      });
-      bundle.coverage.forEach((coverage, coverageIndex) => {
-        const references = [
-          ...coverage.attempted_contexts.map((ref2, index) => ({
-            ref: ref2,
-            path: ["coverage", coverageIndex, "attempted_contexts", index]
-          })),
-          ...coverage.covered_contexts.map((ref2, index) => ({
-            ref: ref2,
-            path: ["coverage", coverageIndex, "covered_contexts", index]
-          })),
-          ...coverage.omitted_contexts.map((entry, index) => ({
-            ref: entry.context_ref,
-            path: ["coverage", coverageIndex, "omitted_contexts", index, "context_ref"]
-          }))
-        ];
-        for (const { ref: ref2, path: path28 } of references) {
-          if (!contextKeys.has(contextReferenceKey(ref2))) {
-            ctx.addIssue({
-              code: external_exports.ZodIssueCode.custom,
-              path: path28,
-              message: "provider coverage is outside the exact manifest contexts"
-            });
-          }
-        }
-      });
-      bundle.receipts.forEach((receipt, index) => {
-        if (receipt.policy_revision !== bundle.manifest.acl_revision) {
-          ctx.addIssue({
-            code: external_exports.ZodIssueCode.custom,
-            path: ["receipts", index, "policy_revision"],
-            message: "provider receipt policy revision must match the bundle ACL revision"
-          });
-        }
-      });
-    });
-  }
-});
-
 // packages/shared/dist/context-provider.js
 var ContextProviderManifestV1Schema, ContextProviderAuthorizationRequestV1Schema, ContextProviderAuthorizationV1Schema, ContextProviderRequestV1Schema, ContextProviderCoverageClaimV1Schema, ContextProviderResultV1Schema, CredentialBrokerInvocationV1Schema, CredentialBrokerResultV1Schema;
 var init_context_provider = __esm({
@@ -24637,10 +24653,10 @@ function validateFlowDefinitionSemantics(flow) {
       ],
       ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, path: `stages.${stageIndex}.bypass_target` }]
     ];
-    targets.forEach(({ target, path: path28 }) => {
+    targets.forEach(({ target, path: path29 }) => {
       if (!isReservedTarget(target) && !stageById.has(target)) {
         issues.push({
-          path: path28,
+          path: path29,
           code: "missing_transition_target",
           message: `transition target ${JSON.stringify(target)} does not exist`
         });
@@ -24670,7 +24686,7 @@ function validateFlowDefinitionSemantics(flow) {
   const visiting = /* @__PURE__ */ new Set();
   const visited = /* @__PURE__ */ new Set();
   let hasReachableEnd = false;
-  const visit = (stageId, path28, pathBounds) => {
+  const visit = (stageId, path29, pathBounds) => {
     reachable.add(stageId);
     if (visited.has(stageId)) return;
     visiting.add(stageId);
@@ -24686,7 +24702,7 @@ function validateFlowDefinitionSemantics(flow) {
         ...stage.default_transition === null ? [] : [{ target: stage.default_transition, bounded: false }],
         ...stage.bypass_target === null ? [] : [{ target: stage.bypass_target, bounded: false }]
       ];
-      const currentPath = [...path28, stageId];
+      const currentPath = [...path29, stageId];
       for (const edge of edges) {
         const { target } = edge;
         if (target === "$end") {
@@ -24733,18 +24749,18 @@ function validateFlowDefinitionSemantics(flow) {
   }
   return issues;
 }
-function validateRelativePackPath(path28) {
-  if (path28.startsWith("/") || path28.startsWith("\\")) return "path must be relative";
-  if (/^[A-Za-z]:/.test(path28) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path28)) {
+function validateRelativePackPath(path29) {
+  if (path29.startsWith("/") || path29.startsWith("\\")) return "path must be relative";
+  if (/^[A-Za-z]:/.test(path29) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(path29)) {
     return "drive-qualified paths and URI schemes are not allowed";
   }
-  if (/[\u0000-\u001f\u007f]/.test(path28)) return "control characters are not allowed";
-  if (/%(?:2e|2f|5c)/i.test(path28)) return "encoded path traversal is not allowed";
-  if (path28.includes("\\")) return "path must use forward slashes";
-  if (path28.split("/").some((segment) => segment === ".." || segment === ".")) {
+  if (/[\u0000-\u001f\u007f]/.test(path29)) return "control characters are not allowed";
+  if (/%(?:2e|2f|5c)/i.test(path29)) return "encoded path traversal is not allowed";
+  if (path29.includes("\\")) return "path must use forward slashes";
+  if (path29.split("/").some((segment) => segment === ".." || segment === ".")) {
     return "path traversal and dot segments are not allowed";
   }
-  if (path28.split("/").some((segment) => segment.length === 0)) {
+  if (path29.split("/").some((segment) => segment.length === 0)) {
     return "path cannot contain empty segments";
   }
   return null;
@@ -24791,22 +24807,22 @@ function validateFlowPackManifestSemantics(manifest) {
       issues
     );
     role.independence.compare_against_roles.forEach((comparedRole, comparedIndex) => {
-      const path28 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
+      const path29 = `model_roles.${roleIndex}.independence.compare_against_roles.${comparedIndex}`;
       if (comparedRole === role.id) {
         issues.push({
-          path: path28,
+          path: path29,
           code: "self_referential_model_independence",
           message: "a model role cannot require independence from itself"
         });
       } else if (!modelRolesById.has(comparedRole)) {
         issues.push({
-          path: path28,
+          path: path29,
           code: "missing_independence_model_role",
           message: `independence policy references undeclared model role ${JSON.stringify(comparedRole)}`
         });
       } else if (modelRolesById.get(comparedRole)?.independence !== null) {
         issues.push({
-          path: path28,
+          path: path29,
           code: "independence_reference_not_author",
           message: `independence policy must compare against an author role; ${JSON.stringify(comparedRole)} declares its own independence policy`
         });
@@ -25848,8 +25864,8 @@ var init_screen_manifest = __esm({
     ScreenIdSchema = external_exports.string().regex(SCREEN_ID_PATTERN, "Use lower-case letters, digits, dots, dashes or underscores.");
     text = (max) => external_exports.string().trim().min(1).max(max);
     ScreenRepoPathSchema = external_exports.string().min(1).max(L.pathChars).refine(
-      (path28) => !path28.startsWith("/") && !path28.includes("\\") && !path28.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
-      !/[\u0000-\u001f\u007f]/.test(path28),
+      (path29) => !path29.startsWith("/") && !path29.includes("\\") && !path29.split("/").some((part) => part === ".." || part === "") && // eslint-disable-next-line no-control-regex
+      !/[\u0000-\u001f\u007f]/.test(path29),
       "Use a path inside the repository."
     );
     ScreenEvidenceSchema = external_exports.object({
@@ -26070,6 +26086,7 @@ var init_dist = __esm({
     init_types2();
     init_constants();
     init_agent_hosts();
+    init_checkpoint_selector();
     init_embedding_endpoint();
     init_agent_capabilities();
     init_agent_handoffs();
@@ -27507,6 +27524,7 @@ import path9 from "node:path";
 import os8 from "node:os";
 
 // packages/plugin-core/dist/capture-gap.js
+init_dist();
 import { createHash as createHash2, randomUUID as randomUUID4 } from "node:crypto";
 import { constants, promises as fs5, readdirSync } from "node:fs";
 import os7 from "node:os";
@@ -27606,9 +27624,79 @@ async function excludedFloors(session) {
     (await entries(session)).map(async (file2) => (await read(session, file2)).floor)
   );
 }
+var samples = /* @__PURE__ */ new WeakMap();
+function rememberGapSample(floor, stat) {
+  samples.set(floor, stat);
+}
+var prefixBytes = 128;
+async function primaryFile(host, session, file2, before) {
+  if (!isCheckpointNativeHost(host) || !isRawCheckpointSessionId(session) || !path8.isAbsolute(file2) || await fs5.realpath(file2) !== file2) return;
+  const name = path8.basename(file2);
+  if (name !== session + ".jsonl") {
+    if (host !== "codex" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(session)) return;
+    const match = /^rollout-(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d)-(.+)\.jsonl$/.exec(name);
+    if (!match || match[4] !== session) return;
+    const timestamp = match[1] + ":" + match[2] + ":" + match[3] + ".000Z";
+    if (new Date(timestamp).toISOString() !== timestamp) return;
+  }
+  const input = await fs5.open(file2, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = await input.stat();
+    if (!stat.isFile() || stat.nlink !== 1 || !Number.isSafeInteger(stat.ino) || !stat.ino || !Number.isSafeInteger(stat.dev) || stat.size < prefixBytes) return;
+    const chunk = Buffer.alloc(prefixBytes);
+    if ((await input.read(chunk, 0, chunk.length, 0)).bytesRead !== chunk.length) return;
+    for (const seen of [before ?? stat, await input.stat(), await fs5.lstat(file2)]) {
+      if (!seen.isFile() || seen.nlink !== 1 || seen.ino !== stat.ino || seen.dev !== stat.dev || seen.size !== stat.size || seen.ctimeMs !== stat.ctimeMs || seen.mtimeMs !== stat.mtimeMs) return;
+    }
+    return {
+      path: hash(file2),
+      file: hash([stat.dev, stat.ino]),
+      prefix: createHash2("sha256").update(chunk).digest("hex")
+    };
+  } finally {
+    await input.close();
+  }
+}
+async function independentGapSnapshot(identity, host, file2) {
+  const { sessionId, serviceUrl, userId, accountId, projectId } = identity;
+  const names = await entries(sessionId);
+  if (!projectId || !names.length || names.length > 16) return null;
+  const target = await primaryFile(host, sessionId, file2);
+  if (!target) return null;
+  const records = await Promise.all(names.map((name) => read(sessionId, name)));
+  for (const [index, item] of records.entries()) {
+    const name = names[index].replace(/\.(?:sealed|gap)$/, "");
+    const { origin, ...record2 } = item;
+    if (!origin || name.startsWith(hash(host) + ".") || !["claude-code", "codex", "cursor", "windsurf", "antigravity", "vscode"].some((other) => name.startsWith(hash(other) + "."))) return null;
+    const { check: check2, ...facts } = origin;
+    if (check2 !== hash([name, record2, facts]) || facts.primary !== hash(sessionId) || ![projectId, null].some((project) => facts.actor === hash([serviceUrl, userId, accountId, project])) || record2.route !== null && record2.route !== hash([accountId, projectId]) || ![facts.path, facts.file, facts.prefix].every((fact) => /^[a-f0-9]{64}$/.test(fact)) || facts.path === target.path || facts.file === target.file || facts.prefix === target.prefix) return null;
+  }
+  return hash([target, records]);
+}
 
 // packages/plugin-core/dist/private-mode.js
 init_atomic_rename();
+
+// packages/plugin-core/dist/delegated.js
+function isDelegatedHook(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return false;
+  const hook = input;
+  const event = hook.hook_event_name ?? hook.hookEventName;
+  if (typeof event === "string" && /^subagent(?:start|stop)$/i.test(event)) return true;
+  return hook.is_subagent === true || hook.isSubagent === true || hook.isSidechain === true || hook.is_sidechain === true || hook.delegated === true || hook.is_parallel_worker === true || hook.isParallelWorker === true || [
+    hook.parent_session_id,
+    hook.parentSessionId,
+    hook.parent_conversation_id,
+    hook.parentConversationId,
+    hook.subagent_id,
+    hook.subagentId,
+    hook.subagent_type,
+    hook.subagentType,
+    hook.subagent_model,
+    hook.subagentModel
+  ].some((id) => typeof id === "string" && id.trim() !== "");
+}
+var DELEGATED_CONTEXT = "For this delegated task, follow the assigned brief and inherited project rules. Use permitted project-scoped Memlin reads for missing facts. Leave session decisions, handoffs and changes to the owner\u2019s objective to the parent agent.";
 
 // packages/plugin-core/dist/transcript.js
 function sessionIdFromTranscriptPath(p) {
@@ -27644,6 +27732,7 @@ function cursorCheckpointTurn(value) {
 function parseTranscriptTurn(value, includeHarnessMarker = false) {
   const row = object2(value);
   if (!row || row.isMeta || row.isCompactSummary || row.isVisibleInTranscriptOnly) return null;
+  if (isDelegatedHook(row)) return null;
   if (row.type === "api-request-blob") return null;
   const codex = row.type === "response_item";
   let message = codex ? object2(row.payload) : object2(row.message) ?? row;
@@ -27905,6 +27994,7 @@ async function raiseFloor(state, sessionId, transcriptPath, now) {
       if (!await unchangedTranscript(handle, transcriptPath, stat))
         throw new Error("Transcript changed while marking private boundary");
       floor = { ...prefix, bytes, at: now };
+      rememberGapSample(floor, stat);
     } catch {
     } finally {
       await handle?.close().catch(() => {
@@ -28010,8 +28100,29 @@ async function captureFloor(sessionId) {
   }
   return floor;
 }
-async function currentCaptureBoundary(sessionId) {
-  const floor = await captureFloor(sessionId);
+var independent = /* @__PURE__ */ new WeakMap();
+var hasIndependentReceipt = (identity) => !!identity && independent.has(identity);
+async function bindIndependentReceipt(identity, host, file2, boundary, receipt) {
+  const { sessionId, accountId } = identity;
+  if (process.env.MEMLIN_HOST !== host || !hasCaptureFloor(boundary) || !receipt.event || receipt.bytes < 128 || receipt.boundary !== INITIAL_BOUNDARY || identity.captureBoundary !== INITIAL_BOUNDARY || receipt.transcript !== digest(path9.resolve(file2))) return false;
+  const alias = sessionIdFromTranscriptPath(file2);
+  const snapshot = async () => {
+    if (await currentCaptureBoundary(sessionId) !== boundary || (await readPrivateState()).floors?.[sessionId] !== void 0 || await captureLevel(sessionId, Date.now(), accountId) || alias && alias !== sessionId && (await captureFloor(alias) !== void 0 || await captureLevel(alias, Date.now(), accountId))) return null;
+    return independentGapSnapshot(identity, host, file2);
+  };
+  const baseline = await snapshot();
+  if (!baseline) return false;
+  independent.set(identity, { sessionId, file: file2, receipt, current: async () => await snapshot() === baseline });
+  return true;
+}
+async function checkpointFloor(sessionId, identity, file2, sources) {
+  const proof = identity && independent.get(identity);
+  if (!proof) return captureFloor(sessionId);
+  if (proof.sessionId !== sessionId || file2 !== void 0 && (proof.file !== file2 || sources?.length !== 1 || sources[0].sha256 !== proof.receipt.sha256 || sources[0].bytes !== proof.receipt.bytes || sources[0].event !== proof.receipt.event) || !await proof.current()) throw new CaptureVerificationError();
+  return void 0;
+}
+async function currentCaptureBoundary(sessionId, identity) {
+  const floor = await checkpointFloor(sessionId, identity);
   if (floor !== void 0 && !verifiedFloorShape(floor))
     throw new Error("Unverified privacy floor");
   return digest(JSON.stringify(floor ?? null));
@@ -28168,18 +28279,26 @@ async function scanSuffix(handle, size, start, cursor, signal, currentPrompt, se
     throw new CaptureVerificationError();
   }
 }
-async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd, beforeResolve, currentPrompt) {
+async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd, beforeResolve, currentPrompt, nativeIdentity) {
   const cursor = isCursorTranscriptPath(transcriptPath);
   if (cursor) await verifyCursorPath(transcriptPath, sessionId, cwd);
   if (!sources.length) throw new Error("Missing recovery source");
-  const floor = await captureFloor(sessionId);
+  const floor = await checkpointFloor(sessionId, nativeIdentity, transcriptPath, sources);
   if (floor !== void 0 && !verifiedFloorShape(floor))
     throw new Error("Unverified privacy floor");
   const handle = await fs6.open(transcriptPath, fsConstants2.O_RDONLY | fsConstants2.O_NOFOLLOW);
-  try {
-    const stat = await handle.stat();
+  const inspect = async (stat, earlier) => {
+    signal?.throwIfAborted();
     if (!stat.isFile()) throw new Error("Invalid recovery transcript");
-    const verified = await verifyPrefixes(handle, transcriptPath, stat.size, floor, sources, !!beforeResolve, signal);
+    const verified = await verifyPrefixes(
+      handle,
+      transcriptPath,
+      stat.size,
+      floor,
+      earlier ? [...sources, earlier] : sources,
+      !!beforeResolve,
+      signal
+    );
     const covered = Math.max(...sources.map((source) => source.bytes));
     const suffix = beforeResolve ? await scanSuffix(
       handle,
@@ -28201,14 +28320,29 @@ async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, 
       if (bytesRead !== tail.length || !tail.equals(next) && !tail.equals(cursorFooter.subarray(1)))
         throw new CaptureVerificationError();
     }
-    if (await currentCaptureBoundary(sessionId) !== sources[0].boundary || !await unchangedTranscript(handle, transcriptPath, stat))
+    if (await currentCaptureBoundary(sessionId, nativeIdentity) !== sources[0].boundary)
       throw new Error("Recovery transcript changed");
     signal?.throwIfAborted();
-    if (missed) throw new MissedExchangeError(missed);
+    if (!await unchangedTranscript(handle, transcriptPath, stat)) {
+      if (beforeResolve && !earlier && !cursor && !missed && !hasIndependentReceipt(nativeIdentity)) {
+        const next = await handle.stat();
+        if (next.size > stat.size && next.size - stat.size <= TRANSCRIPT_SCAN_BYTES && next.dev === stat.dev && next.ino === stat.ino && await unchangedTranscript(handle, transcriptPath, next))
+          return inspect(next, verified);
+      }
+      throw new Error("Recovery transcript changed");
+    }
+    signal?.throwIfAborted();
+    if (missed) {
+      rememberGapSample(missed, stat);
+      throw new MissedExchangeError(missed);
+    }
     if (suffix?.owner) {
       if (!suffix.messages.length) throw new CaptureVerificationError();
       throw new ActiveOwnerTurnError({ messages: suffix.messages, source: verified });
     }
+  };
+  try {
+    await inspect(await handle.stat());
   } finally {
     await handle.close();
   }
@@ -28244,7 +28378,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.126";
+  cachedAgentVersion = "0.2.127";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -28285,6 +28419,8 @@ function isRetriableNetworkError(error40) {
   }
   return false;
 }
+var MemlinTransportError = class extends Error {
+};
 function unreachableError(url2, cause, timeoutMs) {
   let host = url2;
   try {
@@ -28292,12 +28428,12 @@ function unreachableError(url2, cause, timeoutMs) {
   } catch {
   }
   if (cause instanceof Error && (cause.name === "TimeoutError" || cause.name === "AbortError")) {
-    return new Error(
+    return new MemlinTransportError(
       `Memlin at ${host} took longer than ${Math.ceil(timeoutMs / 1e3)} seconds to respond. The request was stopped; try again.`,
       { cause }
     );
   }
-  return new Error(
+  return new MemlinTransportError(
     `Couldn't reach Memlin at ${host}. Check your internet connection and try again.`,
     { cause }
   );
@@ -28321,6 +28457,8 @@ function delayWithSignal(ms, signal) {
     signal.addEventListener("abort", aborted2, { once: true });
   });
 }
+var UnconfirmedCheckpointScope = class extends Error {
+};
 function resolveV2Event(value) {
   if (!value || typeof value !== "object") {
     throw new Error("Memlin progressive resolver returned a non-object event");
@@ -28437,6 +28575,13 @@ var MemlinApiClient = class {
       ...baseHeaders,
       Accept: "application/json"
     };
+    if (opts.checkpointScope === 2) headers["Memlin-Checkpoint-Scope"] = "2";
+    if (opts.checkpointSessionId !== void 0) {
+      if (!isRawCheckpointSessionId(opts.checkpointSessionId) || method !== "GET" || !pathAndQuery.startsWith("/documents") || !isCheckpointNativeHost(process.env.MEMLIN_HOST))
+        throw new Error("invalid checkpoint read");
+      headers["Memlin-Session-Id"] = opts.checkpointSessionId;
+      headers["Memlin-Checkpoint-Scope"] = "2";
+    }
     if (body !== void 0) headers["Content-Type"] = "application/json";
     const idempotent = method === "GET";
     const maxAttempts = idempotent ? Math.max(0, opts.maxRetries ?? this.cfg.maxRetries ?? DEFAULT_MAX_RETRIES) + 1 : 1;
@@ -28503,6 +28648,8 @@ var MemlinApiClient = class {
           refusalCode ?? (privateRefusal ? refusedCode : captureCode)
         );
       }
+      if ((opts.checkpointSessionId !== void 0 || opts.checkpointScope === 2 && pathAndQuery === "/resolve") && res.headers.get("Memlin-Checkpoint-Scope") !== "2")
+        throw new UnconfirmedCheckpointScope("Unconfirmed checkpoint scope");
       return parsed;
     }
   }
@@ -28584,6 +28731,7 @@ var MemlinApiClient = class {
     await this.throwIfAuthRefused(method, pathAndQuery, refusalAccountId);
     const headers = await this.authHeaders(true, opts);
     if (opts.accountId) headers["Memlin-Account-Id"] = opts.accountId;
+    if (opts.checkpointScope === 2) headers["Memlin-Checkpoint-Scope"] = "2";
     headers.Accept = "application/x-ndjson";
     if (body !== void 0) headers["Content-Type"] = "application/json";
     if (opts.traceId) {
@@ -28609,6 +28757,10 @@ var MemlinApiClient = class {
       throw unreachableError(url2, error40, timeoutMs);
     }
     if (response.ok) {
+      if (opts.checkpointScope === 2 && response.headers.get("Memlin-Checkpoint-Scope") !== "2") {
+        await response.body?.cancel().catch(() => void 0);
+        throw new UnconfirmedCheckpointScope("Unconfirmed checkpoint scope");
+      }
       const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
       if (!contentType.includes("application/x-ndjson")) {
         await response.body?.cancel().catch(() => void 0);
@@ -28883,7 +29035,18 @@ var MemlinApiClient = class {
   /** POST /documents — create or update a document. */
   async writeDocument(input, callOpts = {}) {
     const { checkpoint, ...opts } = callOpts;
-    const body = checkpoint ? { checkpoint: { ...input, ...checkpoint } } : input;
+    const { nativeSessionId, ...guard } = checkpoint ?? {};
+    const host = process.env.MEMLIN_HOST;
+    if (nativeSessionId !== void 0 && (!isRawCheckpointSessionId(nativeSessionId) || !isCheckpointNativeHost(host) || resolveHost().kind !== host)) throw new Error("invalid native checkpoint");
+    const body = checkpoint ? {
+      checkpoint: {
+        ...input,
+        ...guard,
+        ...nativeSessionId !== void 0 ? {
+          checkpoint_scope: { version: 2, native_session_id: nativeSessionId, host }
+        } : {}
+      }
+    } : input;
     return this.request("POST", "/documents", body, opts);
   }
   /** No POST fallback. Older services cannot guarantee placement under lock.
@@ -29174,7 +29337,7 @@ var MemlinApiClient = class {
     }
     if (terminal) return;
     if (opts.signal?.aborted) throw postError ?? opts.signal.reason;
-    if (isAccessRefusal(postError)) throw postError;
+    if (postError instanceof UnconfirmedCheckpointScope || isAccessRefusal(postError)) throw postError;
     if (postError instanceof MemlinApiError && (postError.status === 404 || postError.status === 405 || postError.status === 501)) {
       throw postError;
     }
@@ -29215,6 +29378,7 @@ var MemlinApiClient = class {
       } catch (error40) {
         if (isAccessRefusal(error40)) throw error40;
         replayError = error40;
+        if (error40 instanceof UnconfirmedCheckpointScope) throw error40;
         const retryable = !(error40 instanceof MemlinApiError) || error40.status === 408 || error40.status === 429 || error40.status >= 500;
         if (!retryable) {
           if (seen.has("hot") || seen.has("full")) {
@@ -29259,6 +29423,7 @@ var MemlinApiClient = class {
    * enter telemetry. */
   async reportResolveV2Delivery(resolveId, input, opts = {}) {
     return this.request("POST", `/resolve/v2/${encodeURIComponent(resolveId)}/delivery`, input, {
+      checkpointScope: opts.checkpointScope,
       accountId: opts.accountId,
       requestTimeoutMs: opts.requestTimeoutMs ?? 2e3,
       signal: opts.signal,
@@ -29276,6 +29441,7 @@ var MemlinApiClient = class {
    */
   async resolve(args, opts = {}) {
     return this.request("POST", "/resolve", args, {
+      checkpointScope: opts.checkpointScope,
       accountId: opts.accountId,
       requestTimeoutMs: opts.requestTimeoutMs,
       signal: opts.signal,
@@ -29671,8 +29837,8 @@ var MemlinApiClient = class {
     if (opts.severity) qs.set("severity", opts.severity);
     if (opts.limit) qs.set("limit", String(opts.limit));
     const query = qs.toString();
-    const path28 = `/feeds/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
-    return this.request("GET", path28, void 0, {
+    const path29 = `/feeds/${encodeURIComponent(key)}${query ? `?${query}` : ""}`;
+    return this.request("GET", path29, void 0, {
       accountId: opts.accountId,
       maxRetries: opts.maxRetries,
       requestTimeoutMs: opts.requestTimeoutMs
@@ -29985,7 +30151,7 @@ async function runRemoteSessionHook(input, host, phase, allowDelivery = false, s
 import { promises as fs20 } from "node:fs";
 import { randomUUID as randomUUID11 } from "node:crypto";
 import os22 from "node:os";
-import path27 from "node:path";
+import path28 from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // apps/codex-plugin/src/hook-io.ts
@@ -29994,13 +30160,13 @@ import os13 from "node:os";
 import path13 from "node:path";
 
 // packages/plugin-core/dist/plugin-runtime.js
-init_companion_client();
 import { createHash as createHash5, randomUUID as randomUUID8 } from "node:crypto";
+init_companion_client();
 var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.2.126";
+  const version3 = "0.2.127";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
@@ -30016,6 +30182,7 @@ function reportPluginHookActivity(host, input, cwd) {
   const version3 = ownVersion();
   if (!version3 || !HOSTS3.has(host) || !cwd || !input || typeof input !== "object" || Array.isArray(input))
     return;
+  if (isDelegatedHook(input)) return;
   const payload = input;
   const session = payload.session_id ?? payload.conversation_id ?? payload.conversationId;
   if (typeof session !== "string" || session.length === 0 || session.length > 256) return;
@@ -30314,11 +30481,11 @@ init_dist();
 
 // packages/plugin-core/dist/checkpoint-journal.js
 init_dist();
-init_atomic_rename();
 import { constants as constants4, promises as fs11 } from "node:fs";
 import { createHash as createHash6, randomUUID as randomUUID9 } from "node:crypto";
 import os16 from "node:os";
 import path16 from "node:path";
+init_atomic_rename();
 function stable(value) {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value && typeof value === "object") {
@@ -30339,20 +30506,39 @@ var CheckpointInputCapacityError = class extends Error {
     super("Checkpoint input capacity exceeded");
   }
 };
+var nativeHosts = ["claude-code", "codex", "cursor", "windsurf", "antigravity", "vscode"];
+function nativeCheckpointId(identity, host) {
+  const { userId, accountId, projectId, sessionId } = identity;
+  if (!isCheckpointNativeHost(host) || !isRawCheckpointSessionId(sessionId) || !userId?.trim() || !accountId?.trim() || projectId !== null && !projectId?.trim())
+    throw new CheckpointRecoveryConflict();
+  const canonical = (id) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id.toLowerCase() : id;
+  return "ck2." + checkpointFingerprint([
+    host,
+    canonical(userId),
+    canonical(accountId),
+    projectId && canonical(projectId),
+    sessionId
+  ]);
+}
 var CheckpointJournal = class {
   identity;
   root;
   directory;
+  checkpointHost;
   constructor(identity, root = path16.join(os16.homedir(), ".config", "memlin", "checkpoint-writes")) {
     const url2 = new URL(identity.serviceUrl);
-    if (!["https:", "http:"].includes(url2.protocol) || url2.username || url2.password || url2.search || url2.hash || !identity.userId.trim() || !identity.accountId.trim() || !/^[a-z0-9][a-z0-9._:-]{0,255}$/i.test(identity.sessionId))
+    if (!["https:", "http:"].includes(url2.protocol) || url2.username || url2.password || url2.search || url2.hash || !identity.userId.trim() || !identity.accountId.trim() || !isRawCheckpointSessionId(identity.sessionId))
       throw new Error("Invalid checkpoint journal identity");
     this.identity = { ...identity, serviceUrl: url2.href.replace(/\/+$/, "") };
+    if ("checkpointId" in identity) {
+      this.checkpointHost = nativeHosts.find((host) => nativeCheckpointId(identity, host) === identity.checkpointId);
+      if (!this.checkpointHost) throw new CheckpointRecoveryConflict();
+    }
     this.root = root;
     this.directory = path16.join(root, checkpointFingerprint(this.identity));
   }
   assertScope(input) {
-    if (input.accountId !== this.identity.accountId || input.projectId !== this.identity.projectId || input.sessionId !== this.identity.sessionId)
+    if (input.accountId !== this.identity.accountId || input.projectId !== this.identity.projectId || input.sessionId !== this.identity.sessionId || input.checkpointId !== this.identity.checkpointId)
       throw new Error("Checkpoint journal scope mismatch");
   }
   async safeDirectory(create) {
@@ -30369,8 +30555,14 @@ var CheckpointJournal = class {
       throw error40;
     }
   }
+  // Orphaned markers, an in-flight save, or a partial upgrade are not
+  // evidence that a session can safely start an empty slot.
+  async hasRetainedFiles() {
+    return await this.safeDirectory(false) && (await fs11.readdir(this.directory)).length > 0;
+  }
   validate(request, before) {
-    if (!request || typeof request !== "object" || Array.isArray(request) || request.kind !== "memory" || request.scope !== (this.identity.projectId ? "project" : "team") || request.project_id !== this.identity.projectId || request.path !== `sessions/${this.identity.sessionId}/working.md` || !Number.isSafeInteger(request.expected_version) || request.expected_version < 0 || (request.expected_version === 0 ? request.document_id !== null || before !== null : typeof request.document_id !== "string" || !request.document_id || typeof before !== "string" || !/^[a-f0-9]{64}$/.test(before)) || typeof request.title !== "string" || request.title.length > 160 || typeof request.content !== "string" || request.content.length > 2400 || request.commit_message !== "session working memory" || request.metadata?.memory_type !== "working" || request.metadata.session_id !== this.identity.sessionId || Object.keys(request).some(
+    const selector = this.identity.checkpointId ?? this.identity.sessionId;
+    if (!request || typeof request !== "object" || Array.isArray(request) || request.kind !== "memory" || request.scope !== (this.identity.projectId ? "project" : "team") || request.project_id !== this.identity.projectId || request.path !== `sessions/${selector}/working.md` || !Number.isSafeInteger(request.expected_version) || request.expected_version < 0 || (request.expected_version === 0 ? request.document_id !== null || before !== null : typeof request.document_id !== "string" || !request.document_id || typeof before !== "string" || !/^[a-f0-9]{64}$/.test(before)) || typeof request.title !== "string" || request.title.length > 160 || typeof request.content !== "string" || request.content.length > 2400 || request.commit_message !== "session working memory" || request.metadata?.memory_type !== "working" || request.metadata.session_id !== selector || Object.keys(request).some(
       (key) => ![
         "document_id",
         "expected_version",
@@ -30554,7 +30746,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
     return path16.join(
       path16.dirname(this.directory),
       "sessions",
-      checkpointFingerprint([serviceUrl, userId, sessionId, captureBoundary])
+      checkpointFingerprint(this.checkpointHost ? [serviceUrl, userId, sessionId, captureBoundary, this.checkpointHost] : [serviceUrl, userId, sessionId, captureBoundary])
     );
   }
   async sessionHasPending() {
@@ -30814,6 +31006,80 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       });
   }
 };
+async function selectNativeCheckpointIdentity(base, host, transcriptPath, signal, cwd, allowIndependent = false) {
+  signal?.throwIfAborted();
+  const checkpointId = nativeCheckpointId(base, host);
+  if (base.checkpointId !== void 0 && base.checkpointId !== checkpointId)
+    throw new CheckpointRecoveryConflict();
+  const { serviceUrl, userId, accountId, projectId, sessionId, captureBoundary } = base;
+  if (!captureBoundary || captureBoundary !== await currentCaptureBoundary(sessionId))
+    throw new CheckpointRecoveryConflict();
+  const legacy = new CheckpointInputJournal({
+    serviceUrl,
+    userId,
+    accountId,
+    projectId,
+    sessionId,
+    captureBoundary
+  });
+  const scoped = { ...legacy.identity, checkpointId };
+  const legacyWrites = new CheckpointJournal(legacy.identity);
+  const [pending, writes, receipt, reserved] = await Promise.all([
+    legacy.pendingInputs(),
+    legacyWrites.pending(),
+    legacy.latestReceipt(),
+    legacy.restartAttempt()
+  ]);
+  const restart = reserved && (!receipt || receipt.source.transcript !== reserved.transcript || receipt.source.bytes < reserved.bytes) ? reserved : null;
+  if (!pending.length && !writes.length && !receipt && !restart) {
+    if (await legacy.hasRetainedFiles() || await legacyWrites.hasRetainedFiles())
+      throw new CheckpointRecoveryConflict();
+    if (allowIndependent && projectId && transcriptPath && hasCaptureFloor(captureBoundary) && !await new CheckpointInputJournal(scoped).hasRetainedFiles() && !await new CheckpointJournal(scoped).hasRetainedFiles()) {
+      const original = { ...legacy.identity, captureBoundary: INITIAL_BOUNDARY };
+      const candidate = { ...original, checkpointId };
+      const prior = new CheckpointInputJournal(candidate);
+      const saved = await prior.latestReceipt();
+      if (saved && !saved.uncertain && !await prior.sessionHasPending() && !await prior.restartAttempt() && !(await prior.pendingInputs()).length && !await new CheckpointJournal(candidate).hasRetainedFiles() && !await new CheckpointInputJournal(original).hasRetainedFiles() && !await new CheckpointJournal(original).hasRetainedFiles() && await bindIndependentReceipt(candidate, host, transcriptPath, captureBoundary, saved.source))
+        return candidate;
+    }
+    return scoped;
+  }
+  if (writes.length && !pending.length) throw new CheckpointRecoveryConflict();
+  const current2 = new CheckpointInputJournal(scoped);
+  const [fresh, queued, prepared, attempt, state] = await Promise.all([
+    current2.latestReceipt(),
+    current2.pendingInputs(),
+    new CheckpointJournal(scoped).pending(),
+    current2.restartAttempt(),
+    readState(true)
+  ]);
+  const held = pending.length || writes.length || receipt?.uncertain || restart;
+  const last = getLastResolveForSession(state, sessionId);
+  const sameKey = last?.session_id === sessionId && last.checkpoint_key === checkpointFingerprint([legacy.identity, receipt?.documentId, receipt?.version]);
+  const conflict = sameKey && !!last?.host && last.host !== host;
+  if (fresh || queued.length || prepared.length || attempt || await current2.hasRetainedFiles() || await new CheckpointJournal(scoped).hasRetainedFiles()) {
+    if (held) throw new CheckpointRecoveryConflict();
+    return scoped;
+  }
+  if (!transcriptPath) {
+    if (!receipt || held || !sameKey || last.host !== host || !last.delivered || !last.had_content || !last.audit_id || !cwd || last.cwd !== cwd || !contextGenerationMatches({ cwd, host, session_id: sessionId }, last.context_generation) || await currentCaptureBoundary(sessionId) !== captureBoundary)
+      throw new CheckpointRecoveryConflict();
+    const access = readResolveAccess({ ...legacy.identity, host, cwd });
+    if (!access || !resolveAccessCurrent(access) || (last.access ? last.access.key !== access.key || last.access.generation !== access.generation : access.generation !== INITIAL_CONTEXT_GENERATION))
+      throw new CheckpointRecoveryConflict();
+  } else {
+    if (conflict) {
+      if (held || !receipt || createHash6("sha256").update(path16.resolve(transcriptPath)).digest("hex") === receipt.source.transcript) throw new CheckpointRecoveryConflict();
+      return scoped;
+    }
+    const sources = pending.map(({ source }) => source);
+    if (receipt) sources.push(receipt.source);
+    if (restart) sources.push(restart);
+    await verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd);
+  }
+  signal?.throwIfAborted();
+  return legacy.identity;
+}
 
 // packages/plugin-core/dist/continuity.js
 init_workspace_binding();
@@ -31582,6 +31848,7 @@ import { promisify } from "node:util";
 import { createHash as createHash7 } from "node:crypto";
 import { promises as fs19, constants as fsConstants3 } from "node:fs";
 init_workspace_binding();
+import path27 from "node:path";
 
 // packages/plugin-core/dist/done-gate.js
 init_companion_client();
@@ -37296,7 +37563,7 @@ async function checkpointDeliveryState(identity) {
     new CheckpointJournal(identity).pending(),
     inputs.latestReceipt()
   ]);
-  if (pending.length || writes.length || receipt?.uncertain || needsFreshCheckpoint(identity.captureBoundary, receipt) || await currentCaptureBoundary(identity.sessionId) !== identity.captureBoundary)
+  if (pending.length || writes.length || receipt?.uncertain || needsFreshCheckpoint(identity.captureBoundary, receipt) || await currentCaptureBoundary(identity.sessionId, identity) !== identity.captureBoundary)
     return null;
   return {
     key: checkpointFingerprint([inputs.identity, receipt?.documentId, receipt?.version]),
@@ -37317,14 +37584,21 @@ async function checkpointHookState(cwd, sessionId) {
       sessionId,
       captureBoundary: await currentCaptureBoundary(sessionId)
     };
-    const inputs = new CheckpointInputJournal(identity);
-    const hint = await inputs.sessionRoutingHint();
-    if (hint === "pending") return "recovery";
+    const host = process.env.MEMLIN_HOST ?? "claude-code";
+    const scoped = { ...identity, checkpointId: nativeCheckpointId(identity, host) };
+    const [hint, legacy] = await Promise.all([
+      new CheckpointInputJournal(scoped).sessionRoutingHint(),
+      new CheckpointInputJournal(identity).sessionRoutingHint()
+    ]);
+    if (hint === "pending" || legacy === "pending") return "recovery";
+    if (legacy === "receipt") return "verify";
     if (!overlay?.binding.project_id && hint === "receipt") return "verify";
     if (!overlay) return "none";
-    const state = await checkpointDeliveryState(identity);
+    const state = await checkpointDeliveryState(scoped);
     if (!state) return "recovery";
-    return state.receipt ? "current" : "none";
+    if (state.receipt) return "current";
+    const old = await checkpointDeliveryState(identity);
+    return !old ? "recovery" : old.receipt ? "verify" : "none";
   } catch {
     return "recovery";
   }
@@ -37332,7 +37606,10 @@ async function checkpointHookState(cwd, sessionId) {
 async function needsCheckpointRecovery(cwd, sessionId) {
   return await checkpointHookState(cwd, sessionId) === "recovery";
 }
-async function localCheckpointKey(cwd, sessionId, host = process.env.MEMLIN_HOST ?? "claude-code", transcriptPath, currentPrompt) {
+function matchingCheckpointKeys(remote, local) {
+  return typeof remote === "string" && /^[a-f0-9]{64}$/.test(remote) && typeof local === "string" && /^[a-f0-9]{64}$/.test(local) && remote === local;
+}
+async function localCheckpointKey(cwd, sessionId, host = process.env.MEMLIN_HOST ?? "claude-code", transcriptPath, currentPrompt, verifyIndependent = false) {
   if (!sessionId || hasCaptureGap(host, sessionId)) return null;
   const config2 = await readConfig();
   const overlay = await findWorkspaceBinding(cwd);
@@ -37340,14 +37617,16 @@ async function localCheckpointKey(cwd, sessionId, host = process.env.MEMLIN_HOST
   if (await captureLevel(sessionId, Date.now(), overlay.binding.account_id)) return null;
   await getIdentityBoundAccessToken(config2);
   applyWorkspaceOverlay(config2, overlay);
-  const scope = {
+  const boundary = await currentCaptureBoundary(sessionId);
+  const scope = await selectNativeCheckpointIdentity({
     serviceUrl: resolveServiceApiUrl(config2),
     userId: config2.user_id,
     accountId: config2.account_id,
     projectId: overlay.binding.project_id,
     sessionId,
-    captureBoundary: await currentCaptureBoundary(sessionId)
-  };
+    captureBoundary: boundary
+  }, host, transcriptPath ?? void 0, AbortSignal.timeout(1500), cwd, verifyIndependent);
+  if (verifyIndependent && !hasIndependentReceipt(scope)) return null;
   const state = await checkpointDeliveryState(scope);
   if (!state) return null;
   const { key, receipt } = state;
@@ -37360,10 +37639,11 @@ async function localCheckpointKey(cwd, sessionId, host = process.env.MEMLIN_HOST
       AbortSignal.timeout(650),
       cwd,
       "prompt",
-      currentPrompt
+      currentPrompt,
+      scope
     );
   }
-  const access = readResolveAccess({ ...scope, cwd, host });
+  const access = readResolveAccess({ ...scope, cwd, host, captureBoundary: boundary });
   if (!access?.generation) return null;
   if (access.generation !== INITIAL_CONTEXT_GENERATION) {
     const last = getLastResolveForSession(await readState(), sessionId);
@@ -37412,8 +37692,8 @@ async function handlePrivateCommand(input) {
 
 // apps/codex-plugin/src/hooks/user-prompt-submit.ts
 init_companion_client();
-var HOOK_DIR = path27.dirname(fileURLToPath3(import.meta.url));
-var RESOLVE_BIN = path27.resolve(HOOK_DIR, "../cli/resolve.js");
+var HOOK_DIR = path28.dirname(fileURLToPath3(import.meta.url));
+var RESOLVE_BIN = path28.resolve(HOOK_DIR, "../cli/resolve.js");
 var CODEX_RESOLVE_BUDGET_MS = 8e3;
 var CODEX_RESOLVE_BUDGET_MAX_MS = 8e3;
 var CODEX_HOT_HOOK_BUDGET_MS = 2500;
@@ -37426,7 +37706,7 @@ var SYSTEM_MESSAGE_MAX_BYTES = 700;
 async function hasToken() {
   try {
     const raw = await fs20.readFile(
-      path27.join(os22.homedir(), ".config", "memlin", "token.json"),
+      path28.join(os22.homedir(), ".config", "memlin", "token.json"),
       "utf8"
     );
     return Boolean(JSON.parse(raw).access_token);
@@ -37524,6 +37804,15 @@ async function reservePhase(started, input, phase, waitUntil) {
       },
       { timeoutMs: Math.max(100, Math.min(500, waitUntil - Date.now())) }
     );
+    if (reservation?.status === "reserved" && (reservation.checkpoint_scope !== 2 || reservation.phase?.checkpoint_scope !== 2 || reservation.phase.type !== phase || reservation.phase.resolve_id !== started.resolve_id || reservation.phase.turn_id !== started.turn_id)) {
+      if (reservation.reservation_token) await companionReleaseResolveDelivery({
+        ...waitRequest(started, input, 0),
+        phase,
+        reservation_token: reservation.reservation_token
+      }, { timeoutMs: DELIVERY_REPORT_BUDGET_MS });
+      return null;
+    }
+    if (reservation?.status === "delivered" && reservation.checkpoint_scope !== 2) return null;
     if (!reservation || reservation.status !== "busy") return reservation;
     const pause = Math.max(
       1,
@@ -37651,14 +37940,10 @@ async function emitUndeliveredHot(started, input, beganAt, systemMessage, semant
 }
 async function runCompanionPath(mode, input, prompt, cwd, beganAt, systemMessage) {
   if (!input.session_id || !input.turn_id?.trim()) return "unavailable";
-  if (mode === "hot") {
-    const status = await companionStatus({
-      timeoutMs: Math.max(100, Math.min(400, CODEX_HOT_WORK_BUDGET_MS - (Date.now() - beganAt)))
-    });
-    if (!status?.capabilities.includes("resolve-v2-singleflight") || !status.capabilities.includes("resolve-v2-delivery-reservations")) {
-      return "unavailable";
-    }
-  }
+  const status = await companionStatus({
+    timeoutMs: Math.max(100, Math.min(400, CODEX_HOT_WORK_BUDGET_MS - (Date.now() - beganAt)))
+  });
+  if (!status?.capabilities.includes("resolve-v2-singleflight") || !status.capabilities.includes("resolve-v2-delivery-reservations") || !status.capabilities.includes("resolve-v2-checkpoint-scope")) return "unavailable";
   const startRequest = {
     task: prompt,
     cwd,
@@ -37666,7 +37951,7 @@ async function runCompanionPath(mode, input, prompt, cwd, beganAt, systemMessage
     session_id: input.session_id ?? null,
     turn_id: input.turn_id,
     join_only: mode === "full",
-    plugin_version: "0.2.126",
+    plugin_version: "0.2.127",
     deadline_at: new Date(beganAt + CODEX_RESOLVE_BUDGET_MAX_MS).toISOString(),
     workspace_signals: { cwd }
   };
@@ -37790,6 +38075,10 @@ async function main() {
   process.env.MEMLIN_HOST = "codex";
   const beganAt = Date.now();
   const input = await readHookInput() ?? {};
+  if (isDelegatedHook(input)) {
+    if (!process.argv.includes("--background")) await emitAdditionalContext(DELEGATED_CONTEXT);
+    return;
+  }
   const prompt = scheduledTaskText(input.prompt ?? "") ?? input.prompt ?? "";
   const cwd = input.cwd ?? process.cwd();
   const session = bindCodexSession(input);
@@ -37855,7 +38144,16 @@ async function main() {
       );
       return;
     }
-    if (!bundle?.rendered || bundle.stale || !bundle.checkpoint_key || hasGap() || await needsCheckpointRecovery(cwd, sessionId).catch(() => true)) {
+    if (!bundle?.rendered || bundle.stale || !bundle.checkpoint_key || hasGap() || // A pin can also see a foreign host's cutoff for this raw thread.
+    // Only the exact live receipt, verified again locally, can pass.
+    await needsCheckpointRecovery(cwd, sessionId).catch(() => true) && !matchingCheckpointKeys(bundle.checkpoint_key, await localCheckpointKey(
+      cwd,
+      sessionId,
+      "codex",
+      input.transcript_path,
+      prompt,
+      true
+    ).catch(() => null))) {
       await emitAdditionalContext(INCOMPLETE_CHECKPOINT_CONTEXT);
       return;
     }
