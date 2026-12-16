@@ -100018,7 +100018,6 @@ async function documentStore(scope, hostKind) {
     }
   });
 }
-var MAX_LAST_RESOLVE_SESSIONS = 32;
 async function readState(strict = false) {
   try {
     const raw = await fs10.readFile(STATE_FILE, "utf8");
@@ -100028,57 +100027,7 @@ async function readState(strict = false) {
     return { documents: {} };
   }
 }
-async function writeState(state) {
-  await fs10.mkdir(path12.dirname(STATE_FILE), { recursive: true });
-  const tmp = `${STATE_FILE}.${process.pid}.tmp`;
-  await fs10.writeFile(tmp, JSON.stringify(state, null, 2), "utf8");
-  await atomicRename(tmp, STATE_FILE);
-}
 var LOCK_DIR = `${STATE_FILE}.lock`;
-var LOCK_STALE_MS = 2e3;
-var LOCK_WAIT_MS = 2e3;
-var LOCK_RETRY_MS = 50;
-async function acquireStateLock() {
-  const deadline = Date.now() + LOCK_WAIT_MS;
-  await fs10.mkdir(path12.dirname(LOCK_DIR), { recursive: true }).catch(() => {
-  });
-  for (; ; ) {
-    try {
-      await fs10.mkdir(LOCK_DIR);
-      return true;
-    } catch {
-      if (Date.now() >= deadline) return false;
-      try {
-        const stat = await fs10.stat(LOCK_DIR);
-        if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
-          await fs10.rmdir(LOCK_DIR);
-          continue;
-        }
-      } catch (error40) {
-        if (error40.code === "ENOENT") continue;
-      }
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) return false;
-      await new Promise((r2) => setTimeout(r2, Math.min(LOCK_RETRY_MS, remaining)));
-    }
-  }
-}
-async function releaseStateLock() {
-  await fs10.rmdir(LOCK_DIR).catch(() => {
-  });
-}
-async function updateState(mutate, opts = {}) {
-  const locked = await acquireStateLock();
-  if (!locked && opts.requireLock) throw new Error("Local state is busy");
-  try {
-    const state = await readState(opts.requireLock);
-    await mutate(state);
-    await writeState(state);
-    return state;
-  } finally {
-    if (locked) await releaseStateLock();
-  }
-}
 function hash2(content) {
   return crypto4.createHash("sha256").update(content).digest("hex");
 }
@@ -100090,58 +100039,6 @@ function getLastResolveForSession(state, sessionId, host2) {
   if (!sessionId) return;
   const other = state.other_host_resolves?.[JSON.stringify([host2, sessionId])];
   return other?.host === host2 && other.session_id === sessionId ? other : void 0;
-}
-function boundResolveCache(cache2) {
-  const entries2 = Object.entries(cache2);
-  if (entries2.length <= MAX_LAST_RESOLVE_SESSIONS) return;
-  entries2.sort(([, a2], [, b2]) => b2.resolved_at - a2.resolved_at).slice(MAX_LAST_RESOLVE_SESSIONS).forEach(([key3]) => {
-    delete cache2[key3];
-  });
-}
-function validResolveTime(entry2) {
-  const start = entry2.turn_started_at;
-  return Number.isSafeInteger(entry2.resolved_at) && entry2.resolved_at > 0 && entry2.resolved_at <= Date.now() && (start === void 0 || Number.isSafeInteger(start) && start > 0 && start <= entry2.resolved_at);
-}
-function resolveStillCurrent(entry2) {
-  return resolveAccessCurrent(entry2.access) && (entry2.context_generation === void 0 || !!entry2.host && contextGenerationMatches({
-    cwd: entry2.cwd,
-    host: entry2.host,
-    session_id: entry2.session_id
-  }, entry2.context_generation));
-}
-function cacheLastResolve(state, entry2) {
-  if (!validResolveTime(entry2)) return;
-  if (entry2.host && entry2.session_id && entry2.turn_started_at !== void 0) {
-    const current = getLastResolveForSession(state, entry2.session_id, entry2.host);
-    if (current?.turn_started_at !== void 0 && validResolveTime(current) && (current.turn_started_at > entry2.turn_started_at || current.turn_started_at === entry2.turn_started_at && current.delivered && !entry2.delivered))
-      return;
-  }
-  const prior = entry2.session_id ? getLastResolveForSession(state, entry2.session_id) : void 0;
-  state.last_resolve = entry2;
-  if (!entry2.session_id) return;
-  if (prior?.host && prior.session_id === entry2.session_id && prior.host !== entry2.host) {
-    const others = state.other_host_resolves ??= {};
-    others[JSON.stringify([prior.host, prior.session_id])] = prior;
-    boundResolveCache(others);
-  }
-  if (entry2.host && state.other_host_resolves)
-    delete state.other_host_resolves[JSON.stringify([entry2.host, entry2.session_id])];
-  const map2 = state.last_resolves ??= {};
-  Object.defineProperty(map2, entry2.session_id, {
-    value: entry2,
-    enumerable: true,
-    writable: true,
-    configurable: true
-  });
-  boundResolveCache(map2);
-}
-async function recordLastResolve(entry2) {
-  try {
-    await updateState((state) => {
-      if (resolveStillCurrent(entry2)) cacheLastResolve(state, entry2);
-    }, { requireLock: true });
-  } catch {
-  }
 }
 function diffStates(prev, current) {
   const currentByPath = new Map(current.map((c2) => [c2.path, c2.hash]));
@@ -101032,7 +100929,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.135";
+  cachedAgentVersion = "0.2.136";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -102742,7 +102639,7 @@ import os13 from "node:os";
 import path15 from "node:path";
 import { execFileSync } from "node:child_process";
 var LOCAL_LEASE_MS = 2e4;
-var LOCK_STALE_MS2 = 1e4;
+var LOCK_STALE_MS = 1e4;
 var STATE_VERSION = 1;
 function digest3(value) {
   return crypto6.createHash("sha256").update(value).digest("hex");
@@ -102806,7 +102703,7 @@ function readState2(file3) {
   }
   return emptyState();
 }
-function writeState2(file3, state) {
+function writeState(file3, state) {
   const temp = `${file3}.${process.pid}.${crypto6.randomUUID()}.tmp`;
   writeFileSync2(temp, JSON.stringify(state), { mode: 384 });
   renameSync2(temp, file3);
@@ -102831,7 +102728,7 @@ function withState(identity, mutate) {
     } catch {
       try {
         const lock = JSON.parse(readFileSync5(files.lock, "utf8"));
-        if (typeof lock.at !== "number" || Date.now() - lock.at > LOCK_STALE_MS2) {
+        if (typeof lock.at !== "number" || Date.now() - lock.at > LOCK_STALE_MS) {
           rmSync(files.lock, { force: true });
           continue;
         }
@@ -102856,7 +102753,7 @@ function withState(identity, mutate) {
       seenAt: now
     };
     const result = mutate(state);
-    writeState2(files.state, state);
+    writeState(files.state, state);
     return result;
   } finally {
     closeSync2(lockFd);
@@ -104751,7 +104648,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.2.135";
+  const version5 = "0.2.136";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -105654,10 +105551,6 @@ function directCheckpointMatches(checkpoint, working) {
   const item = working[0];
   return !!checkpointId && working.length === 1 && item?.citation?.path === `sessions/${checkpointId}/working.md` && typeof item.body === "string" && !!item.body.trim() && (!receipt || item.id === receipt.documentId && (item.citation.version_number ?? 0) >= receipt.version);
 }
-function bundleHasContinuityContent(bundle) {
-  const claims2 = bundle.claim_guardrails;
-  return Boolean(bundle.primary_skill) || bundle.supporting_skills.length > 0 || bundle.memory.length > 0 || bundle.goals.length > 0 || bundle.schemas.length > 0 || (bundle.decisions?.length ?? 0) > 0 || (bundle.required_core?.length ?? 0) > 0 || (bundle.pinned?.length ?? 0) > 0 || (bundle.session_working?.length ?? 0) > 0 || (bundle.open_threads?.length ?? 0) > 0 || (bundle.pack_context?.length ?? 0) > 0 || (claims2?.approved.length ?? 0) > 0 || (claims2?.blocked.length ?? 0) > 0 || (claims2?.competitor_facts.length ?? 0) > 0;
-}
 
 // packages/plugin-core/dist/local-scan.js
 import { promises as fs17 } from "node:fs";
@@ -106392,7 +106285,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.2.135"?.trim();
+  const env = "0.2.136"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -106488,7 +106381,6 @@ async function prepareResolveRequest(args, requestCfg) {
   return { accessToken, routing };
 }
 async function resolveViaApi(args, requestCfg, prepared) {
-  const startedAt = Date.now();
   if (resolveHasGap()) throw new UnverifiedCheckpoint();
   const { accessToken, routing } = prepared ?? await prepareResolveRequest(args, requestCfg);
   if (routing.bindingSource === "unresolved") {
@@ -106509,7 +106401,6 @@ async function resolveViaApi(args, requestCfg, prepared) {
   if (agentKind() === "codex" && !guard.level) await guard.verify(companion ?? void 0);
   if (companion) {
     if (!args.persona) {
-      await recordResolvedResult(companion, args, routing, startedAt, guard.access);
       await guard.verify(companion);
       return companion;
     }
@@ -106520,8 +106411,6 @@ async function resolveViaApi(args, requestCfg, prepared) {
       sessionId: guard.sessionId,
       ...guard.scoped ? { checkpointScope: 2, nativeCheckpointSessionId: guard.sessionId } : {}
     }, { ...args, project_id: routing.projectId }, companion);
-    await guard.verify(attached);
-    if (attached.persona_context_reference) await recordResolvedResult(attached, args, routing, startedAt, guard.access);
     await guard.verify(attached);
     return attached;
   }
@@ -106567,11 +106456,6 @@ async function resolveViaApi(args, requestCfg, prepared) {
     throw new UnverifiedCheckpoint();
   if (args.persona && !result.persona_context)
     throw new Error("This Memlin server cannot deliver the selected persona. Update server support before continuing.");
-  const durablePersona = result.persona_context_reference;
-  if (!guard.level && (!args.persona || durablePersona)) {
-    await recordResolvedResult(result, args, routing, startedAt, guard.access);
-    await guard.verify(result);
-  }
   return result;
 }
 var API_MEMORY_TOOLS = /* @__PURE__ */ new Set(["memlin_write_memory", "memlin_search", "memlin_search_memory", "memlin_set_document_status"]);
@@ -106725,7 +106609,7 @@ async function joinHookResolve(args, routing, guard) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.2.135",
+          plugin_version: "0.2.136",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }
@@ -106837,21 +106721,6 @@ async function joinHookResolve(args, routing, guard) {
     return null;
   }
   return deliveryResult;
-}
-async function recordResolvedResult(result, args, routing, startedAt, access) {
-  if (!result?.bundle || result.bundle.required_core_status?.complete === false || !result.audit_id || typeof args.task !== "string" || resolveHasGap()) return;
-  await recordLastResolve({
-    access,
-    task: args.task,
-    audit_id: result.audit_id,
-    resolved_at: Date.now(),
-    cwd: routing.cwd,
-    had_content: bundleHasContinuityContent(result.bundle),
-    host: agentKind(),
-    session_id: checkpointSessionId(),
-    delivered: true,
-    turn_started_at: startedAt
-  });
 }
 function canonicalRoleBackend(raw) {
   if (typeof raw !== "string" || raw !== raw.trim()) throw new Error("invalid backend");

@@ -29648,7 +29648,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.135";
+  cachedAgentVersion = "0.2.136";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -31498,7 +31498,7 @@ async function runRemoteSessionHook(input, host, phase, allowDelivery = false, s
 
 // apps/codex-plugin/src/hooks/user-prompt-submit.ts
 import { promises as fs23 } from "node:fs";
-import { randomUUID as randomUUID14 } from "node:crypto";
+import { randomUUID as randomUUID15 } from "node:crypto";
 import os24 from "node:os";
 import path31 from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
@@ -31515,7 +31515,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.2.135";
+  const version3 = "0.2.136";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
@@ -33108,8 +33108,10 @@ async function takeCorrectionNotice(currentSessionId2) {
 
 // packages/plugin-core/dist/session-decisions.js
 init_dist();
+import { randomUUID as randomUUID13 } from "node:crypto";
 init_workspace_binding();
 var READ_TIMEOUT_MS = 1500;
+var WRITE_LEASE_MS = 5e3;
 var uuid8 = (value) => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
 function strings(v) {
   return Array.isArray(v) ? v.filter((s) => typeof s === "string" && s.trim().length > 0).slice(0, 5) : [];
@@ -33158,11 +33160,23 @@ async function currentScope(host, sessionId, cwd, route) {
   return noticeScope(sessionId, cwd, route);
 }
 function candidate(queue, urgent) {
-  if (!queue || !Array.isArray(queue.pending) || !Array.isArray(queue.offered_ids) || queue.offered_ids.length >= DECISION_CAPS.perSession || urgent && !(queue.urgent_offered < DECISION_CAPS.urgentPerSession))
+  if (!queue || queue.writing && Date.now() >= queue.writing.at && Date.now() - queue.writing.at < WRITE_LEASE_MS || !Array.isArray(queue.pending) || !Array.isArray(queue.offered_ids) || queue.offered_ids.length >= DECISION_CAPS.perSession || urgent && !(queue.urgent_offered < DECISION_CAPS.urgentPerSession))
     return;
   return queue.pending.find(
     (d) => uuid8(d.id) && uuid8(d.runId) && isDecisionKind(d.kind) && !queue.offered_ids.includes(d.id) && (!urgent || d.urgent === true && DECISION_KINDS[d.kind].urgent)
   );
+}
+var reserve = /* @__PURE__ */ Symbol("reserve-decision-output");
+async function writeDecisionFrame(offer2, write) {
+  const finish = await offer2?.[reserve]?.().catch(() => void 0);
+  let written = false;
+  try {
+    written = await write(finish && offer2 ? offer2 : null);
+    return written;
+  } finally {
+    await finish?.(written === true).catch(() => {
+    });
+  }
 }
 var NONE = { decisions: [], block: "", systemMessage: "" };
 async function offer(opts, urgent) {
@@ -33192,7 +33206,8 @@ async function offer(opts, urgent) {
     };
     const access = readResolveAccess({ ...route, host, cwd, sessionId, captureBoundary: boundary });
     const signal = AbortSignal.timeout(READ_TIMEOUT_MS);
-    const current2 = async () => await currentScope(host, sessionId, cwd, route) === scope && contextGenerationMatches(key2, generation2) && resolveAccessCurrent(access) && !signal.aborted;
+    const inScope = async () => await currentScope(host, sessionId, cwd, route) === scope && contextGenerationMatches(key2, generation2) && resolveAccessCurrent(access);
+    const current2 = async () => await inScope() && !signal.aborted;
     const api = new MemlinApiClient({
       baseUrl: route.serviceUrl,
       accountId: route.accountId,
@@ -33220,38 +33235,49 @@ async function offer(opts, urgent) {
     const block = inboxOnly ? "" : renderDecisionBlock(decision, { host, nowMs, maxBytes: opts.maxBytes });
     if (!inboxOnly && !block) return NONE;
     const systemMessage = inboxOnly ? "" : decisionNoticeLine(decision, 700, nowMs);
-    let offeredAt = -1;
-    await updateState(
-      async (state) => {
+    const sameRef = (next) => next?.id === ref2.id && next.runId === ref2.runId && next.kind === ref2.kind && next.urgent === ref2.urgent;
+    const checkedAt = Date.now();
+    const valid = async () => await inScope() && Date.now() >= checkedAt && Date.now() - checkedAt < 15e3 && Date.parse(d.deadlineAt) > Date.now();
+    if (inboxOnly) {
+      await updateState(async (state) => {
         const queue = state.scoped_session_decisions?.[scope];
         const next = candidate(queue, urgent);
-        if (!next || !queue || next.id !== ref2.id || next.runId !== ref2.runId || next.kind !== ref2.kind || next.urgent !== ref2.urgent || !await current2() || !(Date.parse(d.deadlineAt) > Date.now()))
-          return;
-        const index = queue.pending.indexOf(next);
-        queue.pending.splice(index, 1);
-        if (inboxOnly) return;
-        queue.offered_ids.push(ref2.id);
-        if (urgent) queue.urgent_offered++;
-        queue.at = nowMs;
-        offeredAt = index;
-      },
-      { requireLock: true }
-    );
-    if (offeredAt < 0) return NONE;
-    if (await current2() && Date.parse(d.deadlineAt) > Date.now())
-      return { decisions: [decision], block, systemMessage };
-    await updateState(
-      (state) => {
-        const queue = state.scoped_session_decisions?.[scope];
-        if (!queue || queue.pending.some((item) => item.id === ref2.id)) return;
-        const index = queue.offered_ids.indexOf(ref2.id);
-        if (index === -1) return;
-        queue.offered_ids.splice(index, 1);
-        if (urgent) queue.urgent_offered--;
-        queue.pending.splice(offeredAt, 0, ref2);
-      },
-      { requireLock: true }
-    );
+        if (queue && next && sameRef(next) && await current2())
+          queue.pending.splice(queue.pending.indexOf(next), 1);
+      }, { requireLock: true });
+      return NONE;
+    }
+    return {
+      decisions: [decision],
+      block,
+      systemMessage,
+      async [reserve]() {
+        const token = randomUUID13();
+        const state = await updateState(async (state2) => {
+          const queue = state2.scoped_session_decisions?.[scope];
+          if (queue && sameRef(candidate(queue, urgent)) && await valid())
+            queue.writing = { token, at: Date.now() };
+        }, { requireLock: true });
+        const lease = state.scoped_session_decisions?.[scope]?.writing;
+        if (lease?.token !== token) return;
+        const finish = async (written) => {
+          await updateState((state2) => {
+            const queue = state2.scoped_session_decisions?.[scope];
+            if (queue?.writing?.token !== token) return;
+            delete queue.writing;
+            if (!written) return;
+            const next = candidate(queue, urgent);
+            if (!next || !sameRef(next)) return;
+            queue.pending.splice(queue.pending.indexOf(next), 1);
+            queue.offered_ids.push(ref2.id);
+            if (urgent) queue.urgent_offered++;
+            queue.at = nowMs;
+          }, { requireLock: true });
+        };
+        if (await valid() && Date.now() - lease.at < WRITE_LEASE_MS) return finish;
+        await finish(false);
+      }
+    };
   } catch {
   }
   return NONE;
@@ -33557,8 +33583,8 @@ async function runResolveWithBudget(opts) {
       bundle.prompt_origin = origin;
     return bundle;
   };
-  const reserve = opts.host === "claude-code" && opts.claudeCheckpointReserve && opts.sessionId && !level && opts.budgetMs === void 0 && !process.env.MEMLIN_RESOLVE_BUDGET_MS ? Math.max(0, Math.floor(CLAUDE_CHECKPOINT_CUTOFF_MS - startupMs) - budget) : 0;
-  const outputFile = (level || clipped ? canonicalPendingBundlePathFor : pendingBundlePathFor)(
+  const reserve2 = opts.host === "claude-code" && opts.claudeCheckpointReserve && opts.sessionId && !level && opts.budgetMs === void 0 && !process.env.MEMLIN_RESOLVE_BUDGET_MS ? Math.max(0, Math.floor(CLAUDE_CHECKPOINT_CUTOFF_MS - startupMs) - budget) : 0;
+  const outputFile = (level || clipped || opts.lifecycle ? canonicalPendingBundlePathFor : pendingBundlePathFor)(
     opts.cwd,
     opts.host,
     opts.sessionId ?? null,
@@ -33583,7 +33609,7 @@ async function runResolveWithBudget(opts) {
           MEMLIN_RESOLVE_NONCE: nonce,
           MEMLIN_CLAUDE_FRAME_BYTES: String(opts.claudeFrameBytes ?? ""),
           MEMLIN_RESOLVE_INLINE_UNTIL: String(started + budget),
-          MEMLIN_CHECKPOINT_RESERVE_MS: String(reserve),
+          MEMLIN_CHECKPOINT_RESERVE_MS: String(reserve2),
           MEMLIN_RESOLVE_TASK_CLIPPED: clipped ? "1" : "0",
           MEMLIN_RESOLVE_CAPTURE_LEVEL: level ?? "",
           // The identity the claim below matches on. Without it the child
@@ -33597,12 +33623,14 @@ async function runResolveWithBudget(opts) {
           // Forward the agent's session id so the resolve's usage_event is
           // attributable to this session (concurrent-work awareness).
           MEMLIN_SESSION_ID: opts.sessionId ?? "",
-          ...opts.turnId ? { MEMLIN_TURN_ID: opts.turnId } : {}
+          // A lifecycle lookup cannot reuse the prior prompt's native turn.
+          MEMLIN_RESOLVE_LIFECYCLE: opts.lifecycle ? "1" : "",
+          ...opts.lifecycle ? { MEMLIN_TURN_ID: "" } : opts.turnId ? { MEMLIN_TURN_ID: opts.turnId } : {}
         },
         // Detached + no shared stdio: when the caller stops waiting, the
         // child owns its own lifetime and finishes in the background.
         detached: true,
-        stdio: level || reserve || localTurn ? ["ignore", "ignore", "ignore", "ipc"] : "ignore"
+        stdio: level || reserve2 || localTurn ? ["ignore", "ignore", "ignore", "ipc"] : "ignore"
       });
     } catch {
       resolve({ bundle: null, stillRunning: false });
@@ -33634,7 +33662,7 @@ async function runResolveWithBudget(opts) {
         captureBoundary: boundary,
         task,
         nonce,
-        canonical: clipped
+        canonical: clipped || !!opts.lifecycle
       }).finally(() => {
         claimInFlight = null;
       });
@@ -33672,10 +33700,10 @@ async function runResolveWithBudget(opts) {
     };
     const remaining = () => Math.max(0, started + budget - Date.now());
     let timer = setTimeout(onDeadline, remaining());
-    if (reserve) {
+    if (reserve2) {
       child.once("message", (message) => {
         if (settled || message !== nonce || !remaining()) return;
-        budget += reserve;
+        budget += reserve2;
         clearTimeout(timer);
         timer = setTimeout(onDeadline, remaining());
         if (child.connected) child.disconnect();
@@ -34097,7 +34125,7 @@ import { fileURLToPath as fileURLToPath2 } from "node:url";
 init_dist();
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { createHash as createHash11, randomUUID as randomUUID13 } from "node:crypto";
+import { createHash as createHash11, randomUUID as randomUUID14 } from "node:crypto";
 import { promises as fs22, constants as fsConstants3 } from "node:fs";
 init_workspace_binding();
 import path30 from "node:path";
@@ -40216,40 +40244,41 @@ function noticeSystemMessage(notice) {
   const human = notice.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("<") && !line.startsWith("#")).join("\n");
   return utf8Prefix(human, SYSTEM_MESSAGE_MAX_BYTES);
 }
-var pendingDecisions = [];
+var pendingDecision = null;
 var hasGap = () => false;
 var sameBoundary = async () => true;
 var generation = null;
-function withPendingDecisions(additionalContext, maxBytes) {
-  if (pendingDecisions.length === 0) return additionalContext;
-  const decisions = pendingDecisions;
-  pendingDecisions = [];
-  return composeDecisionContext(decisions, additionalContext, {
-    host: "codex",
-    maxBytes
-  });
-}
 var HookOutputUnconfirmed = class extends Error {
 };
 async function emitAdditionalContext(context, systemMessage = "", maxBytes = CODEX_ADDITIONAL_CONTEXT_MAX_BYTES, standing) {
-  const blocked = !!standing || !await sameBoundary() || hasGap();
-  if (blocked) {
-    pendingDecisions = [];
-    const rules = standing ? await readStandingGuidance(standing).catch(() => null) : null;
-    context = rules ?? INCOMPLETE_CHECKPOINT_CONTEXT;
-    systemMessage = "";
-  }
-  const additionalContext = withPendingDecisions(context, maxBytes);
-  const outputBytes = Buffer.byteLength(additionalContext, "utf8");
-  if (outputBytes > maxBytes) {
-    throw new Error("Codex additionalContext exceeds the safe UTF-8 byte envelope");
-  }
-  const serialized = JSON.stringify({
-    hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext },
-    ...systemMessage ? { systemMessage: utf8Prefix(systemMessage, SYSTEM_MESSAGE_MAX_BYTES) } : {}
+  const pending = pendingDecision;
+  pendingDecision = null;
+  let delivered = false;
+  await writeDecisionFrame(standing ? null : pending, async (selected) => {
+    const blocked = !!standing || !await sameBoundary() || hasGap();
+    const offer2 = blocked ? null : selected;
+    if (blocked) {
+      const rules = standing ? await readStandingGuidance(standing).catch(() => null) : null;
+      context = rules ?? INCOMPLETE_CHECKPOINT_CONTEXT;
+      systemMessage = "";
+    }
+    const additionalContext = offer2 ? composeDecisionContext(offer2.decisions, context, { host: "codex", maxBytes }) : context;
+    if (Buffer.byteLength(additionalContext, "utf8") > maxBytes) {
+      throw new Error("Codex additionalContext exceeds the safe UTF-8 byte envelope");
+    }
+    const notice = utf8Prefix(
+      [offer2?.systemMessage, systemMessage].filter(Boolean).join("\n"),
+      SYSTEM_MESSAGE_MAX_BYTES
+    );
+    const serialized = JSON.stringify({
+      hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext },
+      ...notice ? { systemMessage: notice } : {}
+    });
+    if (!await writeHookOutput(serialized)) throw new HookOutputUnconfirmed();
+    delivered = !blocked;
+    return !!offer2 && (additionalContext !== context || !!offer2.systemMessage && notice.startsWith(offer2.systemMessage));
   });
-  if (!await writeHookOutput(serialized)) throw new HookOutputUnconfirmed();
-  return !blocked;
+  return delivered;
 }
 function waitRequest(started, input, waitMs) {
   return {
@@ -40281,7 +40310,7 @@ async function reportDelivery(started, input, outcome, beganAt, output, phase) {
   );
 }
 async function reservePhase(started, input, phase, waitUntil) {
-  const requestId = randomUUID14();
+  const requestId = randomUUID15();
   do {
     const reservation = await companionReserveResolveDelivery(
       {
@@ -40445,7 +40474,7 @@ async function runCompanionPath(mode, input, prompt, cwd, beganAt, systemMessage
     session_id: input.session_id ?? null,
     turn_id: input.turn_id,
     join_only: mode === "full",
-    plugin_version: "0.2.135",
+    plugin_version: "0.2.136",
     deadline_at: new Date(beganAt + CODEX_RESOLVE_BUDGET_MAX_MS).toISOString(),
     workspace_signals: { cwd }
   };
@@ -40689,13 +40718,9 @@ async function main() {
     exitHook(0);
     return;
   }
-  const decision = mode === "hot" ? await takeSessionDecisions({ sessionId, host: "codex", cwd }) : null;
-  pendingDecisions = decision?.decisions ?? [];
+  pendingDecision = mode === "hot" ? await takeSessionDecisions({ sessionId, host: "codex", cwd }) : null;
   const scribeNotice = mode === "hot" ? await takeCorrectionNotice(sessionId ?? void 0) + await takeScribeNotice(sessionId ?? void 0) : "";
-  const scribeSystemMessage = utf8Prefix(
-    [decision?.systemMessage ?? "", noticeSystemMessage(scribeNotice)].filter(Boolean).join("\n"),
-    SYSTEM_MESSAGE_MAX_BYTES
-  );
+  const scribeSystemMessage = noticeSystemMessage(scribeNotice);
   const recoverSession = !!sessionId && (checkpoint === "current" || checkpoint === "verify" || needsSessionRecall(prompt) || isDependentOwnerTurn(prompt));
   const foregroundOnly = recoverSession || hookResolveTask(prompt) !== prompt.trim() || !!await hookCaptureLevel(cwd, sessionId).catch(() => true);
   if (mode === "full") {
@@ -40707,7 +40732,7 @@ async function main() {
     return;
   }
   if (!recoverSession && !await hasToken()) {
-    if (scribeSystemMessage) await emitAdditionalContext("", scribeSystemMessage);
+    if (scribeSystemMessage || pendingDecision?.block) await emitAdditionalContext("", scribeSystemMessage);
     exitHook(0);
     return;
   }
@@ -40730,7 +40755,7 @@ async function main() {
     await emitAdditionalContext(buildNoContextLine("resolve_pending"), scribeSystemMessage);
     return;
   }
-  if (scribeSystemMessage) await emitAdditionalContext("", scribeSystemMessage);
+  if (scribeSystemMessage || pendingDecision?.block) await emitAdditionalContext("", scribeSystemMessage);
   exitHook(0);
 }
 async function emitFallbackBundle(bundle, systemMessage) {
