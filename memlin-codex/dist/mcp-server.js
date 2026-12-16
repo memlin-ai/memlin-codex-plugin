@@ -26,9 +26,9 @@ var __export = (target, all) => {
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
-    for (let key2 of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key2) && key2 !== except)
-        __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
+    for (let key3 of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key3) && key3 !== except)
+        __defProp(to, key3, { get: () => from[key3], enumerable: !(desc = __getOwnPropDesc(from, key3)) || desc.enumerable });
   }
   return to;
 };
@@ -183,11 +183,11 @@ function formatAuthRefusalNotice(entry2) {
   return `Memlin can't use account ${label}: you're not a member (or not signed in to the web app). Run /memlin-link to pick an account or /memlin-login.`;
 }
 async function claimAuthRefusalNotice(entry2, sessionId) {
-  const key2 = sessionId || NO_SESSION;
-  if (entry2.notified_sessions.includes(key2)) return null;
+  const key3 = sessionId || NO_SESSION;
+  if (entry2.notified_sessions.includes(key3)) return null;
   const updated = {
     ...entry2,
-    notified_sessions: [...entry2.notified_sessions, key2].slice(-MAX_NOTIFIED_SESSIONS)
+    notified_sessions: [...entry2.notified_sessions, key3].slice(-MAX_NOTIFIED_SESSIONS)
   };
   await writeEntry(updated).catch(() => {
   });
@@ -623,9 +623,9 @@ var init_util = __esm({
       };
       util2.objectKeys = typeof Object.keys === "function" ? (obj) => Object.keys(obj) : (object6) => {
         const keys = [];
-        for (const key2 in object6) {
-          if (Object.prototype.hasOwnProperty.call(object6, key2)) {
-            keys.push(key2);
+        for (const key3 in object6) {
+          if (Object.prototype.hasOwnProperty.call(object6, key3)) {
+            keys.push(key3);
           }
         }
         return keys;
@@ -1050,10 +1050,10 @@ var init_parseUtil = __esm({
       static async mergeObjectAsync(status, pairs) {
         const syncPairs = [];
         for (const pair of pairs) {
-          const key2 = await pair.key;
+          const key3 = await pair.key;
           const value = await pair.value;
           syncPairs.push({
-            key: key2,
+            key: key3,
             value
           });
         }
@@ -1062,17 +1062,17 @@ var init_parseUtil = __esm({
       static mergeObjectSync(status, pairs) {
         const finalObject = {};
         for (const pair of pairs) {
-          const { key: key2, value } = pair;
-          if (key2.status === "aborted")
+          const { key: key3, value } = pair;
+          if (key3.status === "aborted")
             return INVALID;
           if (value.status === "aborted")
             return INVALID;
-          if (key2.status === "dirty")
+          if (key3.status === "dirty")
             status.dirty();
           if (value.status === "dirty")
             status.dirty();
-          if (key2.value !== "__proto__" && (typeof value.value !== "undefined" || pair.alwaysSet)) {
-            finalObject[key2.value] = value.value;
+          if (key3.value !== "__proto__" && (typeof value.value !== "undefined" || pair.alwaysSet)) {
+            finalObject[key3.value] = value.value;
           }
         }
         return { status: status.value, value: finalObject };
@@ -1204,9 +1204,9 @@ function floatSafeRemainder(val, step) {
 function deepPartialify(schema) {
   if (schema instanceof ZodObject) {
     const newShape = {};
-    for (const key2 in schema.shape) {
-      const fieldSchema = schema.shape[key2];
-      newShape[key2] = ZodOptional.create(deepPartialify(fieldSchema));
+    for (const key3 in schema.shape) {
+      const fieldSchema = schema.shape[key3];
+      newShape[key3] = ZodOptional.create(deepPartialify(fieldSchema));
     }
     return new ZodObject({
       ...schema._def,
@@ -1234,14 +1234,14 @@ function mergeValues(a2, b2) {
     return { valid: true, data: a2 };
   } else if (aType === ZodParsedType.object && bType === ZodParsedType.object) {
     const bKeys = util.objectKeys(b2);
-    const sharedKeys = util.objectKeys(a2).filter((key2) => bKeys.indexOf(key2) !== -1);
+    const sharedKeys = util.objectKeys(a2).filter((key3) => bKeys.indexOf(key3) !== -1);
     const newObj = { ...a2, ...b2 };
-    for (const key2 of sharedKeys) {
-      const sharedValue = mergeValues(a2[key2], b2[key2]);
+    for (const key3 of sharedKeys) {
+      const sharedValue = mergeValues(a2[key3], b2[key3]);
       if (!sharedValue.valid) {
         return { valid: false };
       }
-      newObj[key2] = sharedValue.data;
+      newObj[key3] = sharedValue.data;
     }
     return { valid: true, data: newObj };
   } else if (aType === ZodParsedType.array && bType === ZodParsedType.array) {
@@ -1308,12 +1308,12 @@ var init_types = __esm({
     init_parseUtil();
     init_util();
     ParseInputLazyPath = class {
-      constructor(parent, value, path30, key2) {
+      constructor(parent, value, path30, key3) {
         this._cachedPath = [];
         this.parent = parent;
         this.data = value;
         this._path = path30;
-        this._key = key2;
+        this._key = key3;
       }
       get path() {
         if (!this._cachedPath.length) {
@@ -2991,29 +2991,29 @@ var init_types = __esm({
         const { shape, keys: shapeKeys } = this._getCached();
         const extraKeys = [];
         if (!(this._def.catchall instanceof ZodNever && this._def.unknownKeys === "strip")) {
-          for (const key2 in ctx.data) {
-            if (!shapeKeys.includes(key2)) {
-              extraKeys.push(key2);
+          for (const key3 in ctx.data) {
+            if (!shapeKeys.includes(key3)) {
+              extraKeys.push(key3);
             }
           }
         }
         const pairs = [];
-        for (const key2 of shapeKeys) {
-          const keyValidator = shape[key2];
-          const value = ctx.data[key2];
+        for (const key3 of shapeKeys) {
+          const keyValidator = shape[key3];
+          const value = ctx.data[key3];
           pairs.push({
-            key: { status: "valid", value: key2 },
-            value: keyValidator._parse(new ParseInputLazyPath(ctx, value, ctx.path, key2)),
-            alwaysSet: key2 in ctx.data
+            key: { status: "valid", value: key3 },
+            value: keyValidator._parse(new ParseInputLazyPath(ctx, value, ctx.path, key3)),
+            alwaysSet: key3 in ctx.data
           });
         }
         if (this._def.catchall instanceof ZodNever) {
           const unknownKeys = this._def.unknownKeys;
           if (unknownKeys === "passthrough") {
-            for (const key2 of extraKeys) {
+            for (const key3 of extraKeys) {
               pairs.push({
-                key: { status: "valid", value: key2 },
-                value: { status: "valid", value: ctx.data[key2] }
+                key: { status: "valid", value: key3 },
+                value: { status: "valid", value: ctx.data[key3] }
               });
             }
           } else if (unknownKeys === "strict") {
@@ -3030,15 +3030,15 @@ var init_types = __esm({
           }
         } else {
           const catchall = this._def.catchall;
-          for (const key2 of extraKeys) {
-            const value = ctx.data[key2];
+          for (const key3 of extraKeys) {
+            const value = ctx.data[key3];
             pairs.push({
-              key: { status: "valid", value: key2 },
+              key: { status: "valid", value: key3 },
               value: catchall._parse(
-                new ParseInputLazyPath(ctx, value, ctx.path, key2)
+                new ParseInputLazyPath(ctx, value, ctx.path, key3)
                 //, ctx.child(key), value, getParsedType(value)
               ),
-              alwaysSet: key2 in ctx.data
+              alwaysSet: key3 in ctx.data
             });
           }
         }
@@ -3046,10 +3046,10 @@ var init_types = __esm({
           return Promise.resolve().then(async () => {
             const syncPairs = [];
             for (const pair of pairs) {
-              const key2 = await pair.key;
+              const key3 = await pair.key;
               const value = await pair.value;
               syncPairs.push({
-                key: key2,
+                key: key3,
                 value,
                 alwaysSet: pair.alwaysSet
               });
@@ -3174,8 +3174,8 @@ var init_types = __esm({
       //   }) as any;
       //   return merged;
       // }
-      setKey(key2, schema) {
-        return this.augment({ [key2]: schema });
+      setKey(key3, schema) {
+        return this.augment({ [key3]: schema });
       }
       // merge<Incoming extends AnyZodObject>(
       //   merging: Incoming
@@ -3206,9 +3206,9 @@ var init_types = __esm({
       }
       pick(mask) {
         const shape = {};
-        for (const key2 of util.objectKeys(mask)) {
-          if (mask[key2] && this.shape[key2]) {
-            shape[key2] = this.shape[key2];
+        for (const key3 of util.objectKeys(mask)) {
+          if (mask[key3] && this.shape[key3]) {
+            shape[key3] = this.shape[key3];
           }
         }
         return new _ZodObject({
@@ -3218,9 +3218,9 @@ var init_types = __esm({
       }
       omit(mask) {
         const shape = {};
-        for (const key2 of util.objectKeys(this.shape)) {
-          if (!mask[key2]) {
-            shape[key2] = this.shape[key2];
+        for (const key3 of util.objectKeys(this.shape)) {
+          if (!mask[key3]) {
+            shape[key3] = this.shape[key3];
           }
         }
         return new _ZodObject({
@@ -3236,12 +3236,12 @@ var init_types = __esm({
       }
       partial(mask) {
         const newShape = {};
-        for (const key2 of util.objectKeys(this.shape)) {
-          const fieldSchema = this.shape[key2];
-          if (mask && !mask[key2]) {
-            newShape[key2] = fieldSchema;
+        for (const key3 of util.objectKeys(this.shape)) {
+          const fieldSchema = this.shape[key3];
+          if (mask && !mask[key3]) {
+            newShape[key3] = fieldSchema;
           } else {
-            newShape[key2] = fieldSchema.optional();
+            newShape[key3] = fieldSchema.optional();
           }
         }
         return new _ZodObject({
@@ -3251,16 +3251,16 @@ var init_types = __esm({
       }
       required(mask) {
         const newShape = {};
-        for (const key2 of util.objectKeys(this.shape)) {
-          if (mask && !mask[key2]) {
-            newShape[key2] = this.shape[key2];
+        for (const key3 of util.objectKeys(this.shape)) {
+          if (mask && !mask[key3]) {
+            newShape[key3] = this.shape[key3];
           } else {
-            const fieldSchema = this.shape[key2];
+            const fieldSchema = this.shape[key3];
             let newField = fieldSchema;
             while (newField instanceof ZodOptional) {
               newField = newField._def.innerType;
             }
-            newShape[key2] = newField;
+            newShape[key3] = newField;
           }
         }
         return new _ZodObject({
@@ -3637,11 +3637,11 @@ var init_types = __esm({
         const pairs = [];
         const keyType = this._def.keyType;
         const valueType = this._def.valueType;
-        for (const key2 in ctx.data) {
+        for (const key3 in ctx.data) {
           pairs.push({
-            key: keyType._parse(new ParseInputLazyPath(ctx, key2, ctx.path, key2)),
-            value: valueType._parse(new ParseInputLazyPath(ctx, ctx.data[key2], ctx.path, key2)),
-            alwaysSet: key2 in ctx.data
+            key: keyType._parse(new ParseInputLazyPath(ctx, key3, ctx.path, key3)),
+            value: valueType._parse(new ParseInputLazyPath(ctx, ctx.data[key3], ctx.path, key3)),
+            alwaysSet: key3 in ctx.data
           });
         }
         if (ctx.common.async) {
@@ -3689,9 +3689,9 @@ var init_types = __esm({
         }
         const keyType = this._def.keyType;
         const valueType = this._def.valueType;
-        const pairs = [...ctx.data.entries()].map(([key2, value], index) => {
+        const pairs = [...ctx.data.entries()].map(([key3, value], index) => {
           return {
-            key: keyType._parse(new ParseInputLazyPath(ctx, key2, ctx.path, [index, "key"])),
+            key: keyType._parse(new ParseInputLazyPath(ctx, key3, ctx.path, [index, "key"])),
             value: valueType._parse(new ParseInputLazyPath(ctx, value, ctx.path, [index, "value"]))
           };
         });
@@ -3699,30 +3699,30 @@ var init_types = __esm({
           const finalMap = /* @__PURE__ */ new Map();
           return Promise.resolve().then(async () => {
             for (const pair of pairs) {
-              const key2 = await pair.key;
+              const key3 = await pair.key;
               const value = await pair.value;
-              if (key2.status === "aborted" || value.status === "aborted") {
+              if (key3.status === "aborted" || value.status === "aborted") {
                 return INVALID;
               }
-              if (key2.status === "dirty" || value.status === "dirty") {
+              if (key3.status === "dirty" || value.status === "dirty") {
                 status.dirty();
               }
-              finalMap.set(key2.value, value.value);
+              finalMap.set(key3.value, value.value);
             }
             return { status: status.value, value: finalMap };
           });
         } else {
           const finalMap = /* @__PURE__ */ new Map();
           for (const pair of pairs) {
-            const key2 = pair.key;
+            const key3 = pair.key;
             const value = pair.value;
-            if (key2.status === "aborted" || value.status === "aborted") {
+            if (key3.status === "aborted" || value.status === "aborted") {
               return INVALID;
             }
-            if (key2.status === "dirty" || value.status === "dirty") {
+            if (key3.status === "dirty" || value.status === "dirty") {
               status.dirty();
             }
-            finalMap.set(key2.value, value.value);
+            finalMap.set(key3.value, value.value);
           }
           return { status: status.value, value: finalMap };
         }
@@ -5030,10 +5030,10 @@ function canonicalize(value, seen) {
       throw new TypeError("canonical JSON only supports plain objects");
     }
     const out = {};
-    for (const key2 of Object.keys(value).sort()) {
-      const entry2 = value[key2];
+    for (const key3 of Object.keys(value).sort()) {
+      const entry2 = value[key3];
       if (entry2 === void 0) continue;
-      out[key2] = canonicalize(entry2, seen);
+      out[key3] = canonicalize(entry2, seen);
     }
     return out;
   } finally {
@@ -5048,8 +5048,8 @@ async function sha256Hex(value) {
   const bytes = Uint8Array.from(
     typeof value === "string" ? new TextEncoder().encode(value) : value
   );
-  const digest3 = await globalThis.crypto.subtle.digest("SHA-256", bytes.buffer);
-  return Array.from(new Uint8Array(digest3), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const digest4 = await globalThis.crypto.subtle.digest("SHA-256", bytes.buffer);
+  return Array.from(new Uint8Array(digest4), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 function normalizeContextManifestV1(raw) {
   const manifest = ContextManifestV1Schema.parse(raw);
@@ -5834,8 +5834,8 @@ function resolveEmbeddingRoute(callerKey, settings) {
   if (!endpoint)
     return ignored.length > 0 ? { endpoint: "default", ignored } : { endpoint: "default" };
   const platformKey = setting(settings, PLATFORM_OPENAI_KEY_SETTING);
-  const key2 = (callerKey ?? "").trim();
-  if (!platformKey || !key2 || !sameKey(key2, platformKey)) return { endpoint: "default" };
+  const key3 = (callerKey ?? "").trim();
+  if (!platformKey || !key3 || !sameKey(key3, platformKey)) return { endpoint: "default" };
   return { endpoint: "configured", ...endpoint };
 }
 function embeddingResponseProblem(route, pinned, response) {
@@ -6346,14 +6346,14 @@ var require_extend_shallow = __commonJS({
       return o2;
     };
     function assign(a2, b2) {
-      for (var key2 in b2) {
-        if (hasOwn3(b2, key2)) {
-          a2[key2] = b2[key2];
+      for (var key3 in b2) {
+        if (hasOwn3(b2, key3)) {
+          a2[key3] = b2[key3];
         }
       }
     }
-    function hasOwn3(obj, key2) {
-      return Object.prototype.hasOwnProperty.call(obj, key2);
+    function hasOwn3(obj, key3) {
+      return Object.prototype.hasOwnProperty.call(obj, key3);
     }
   }
 });
@@ -6481,12 +6481,12 @@ var require_common = __commonJS({
       return [sequence];
     }
     function extend2(target, source) {
-      var index, length, key2, sourceKeys;
+      var index, length, key3, sourceKeys;
       if (source) {
         sourceKeys = Object.keys(source);
         for (index = 0, length = sourceKeys.length; index < length; index += 1) {
-          key2 = sourceKeys[index];
-          target[key2] = source[key2];
+          key3 = sourceKeys[index];
+          target[key3] = source[key3];
         }
       }
       return target;
@@ -7391,10 +7391,10 @@ var require_set = __commonJS({
     var _hasOwnProperty = Object.prototype.hasOwnProperty;
     function resolveYamlSet(data) {
       if (data === null) return true;
-      var key2, object6 = data;
-      for (key2 in object6) {
-        if (_hasOwnProperty.call(object6, key2)) {
-          if (object6[key2] !== null) return false;
+      var key3, object6 = data;
+      for (key3 in object6) {
+        if (_hasOwnProperty.call(object6, key3)) {
+          if (object6[key3] !== null) return false;
         }
       }
       return true;
@@ -7655,16 +7655,16 @@ var require_loader = __commonJS({
         (c2 - 65536 & 1023) + 56320
       );
     }
-    function setProperty(object6, key2, value) {
-      if (key2 === "__proto__") {
-        Object.defineProperty(object6, key2, {
+    function setProperty(object6, key3, value) {
+      if (key3 === "__proto__") {
+        Object.defineProperty(object6, key3, {
           configurable: true,
           enumerable: true,
           writable: true,
           value
         });
       } else {
-        object6[key2] = value;
+        object6[key3] = value;
       }
     }
     var simpleEscapeCheck = new Array(256);
@@ -7766,16 +7766,16 @@ var require_loader = __commonJS({
       }
     }
     function mergeMappings(state, destination, source, overridableKeys) {
-      var sourceKeys, key2, index, quantity;
+      var sourceKeys, key3, index, quantity;
       if (!common2.isObject(source)) {
         throwError(state, "cannot merge mappings; the provided source object is unacceptable");
       }
       sourceKeys = Object.keys(source);
       for (index = 0, quantity = sourceKeys.length; index < quantity; index += 1) {
-        key2 = sourceKeys[index];
-        if (!_hasOwnProperty.call(destination, key2)) {
-          setProperty(destination, key2, source[key2]);
-          overridableKeys[key2] = true;
+        key3 = sourceKeys[index];
+        if (!_hasOwnProperty.call(destination, key3)) {
+          setProperty(destination, key3, source[key3]);
+          overridableKeys[key3] = true;
         }
       }
     }
@@ -9345,8 +9345,8 @@ var require_utils = __commonJS({
     "use strict";
     var stripBom = require_strip_bom_string();
     var typeOf = require_kind_of();
-    exports2.define = function(obj, key2, val) {
-      Reflect.defineProperty(obj, key2, {
+    exports2.define = function(obj, key3, val) {
+      Reflect.defineProperty(obj, key3, {
         enumerable: false,
         configurable: true,
         writable: true,
@@ -10426,11 +10426,11 @@ function findAmbientCredentialSelectorPath(value, path30 = "config") {
     }
     return null;
   }
-  for (const [key2, entry2] of Object.entries(value)) {
-    if (AMBIENT_CREDENTIAL_KEY.test(key2) || key2.toLowerCase() === "token_env") {
-      return `${path30}.${key2}`;
+  for (const [key3, entry2] of Object.entries(value)) {
+    if (AMBIENT_CREDENTIAL_KEY.test(key3) || key3.toLowerCase() === "token_env") {
+      return `${path30}.${key3}`;
     }
-    const found = findAmbientCredentialSelectorPath(entry2, `${path30}.${key2}`);
+    const found = findAmbientCredentialSelectorPath(entry2, `${path30}.${key3}`);
     if (found) return found;
   }
   return null;
@@ -10468,22 +10468,22 @@ function validateActionInput(input, schema) {
   }
   const obj = input;
   const required2 = Array.isArray(schema.required) ? schema.required : [];
-  for (const key2 of required2) {
-    if (!(key2 in obj) || obj[key2] === void 0 || obj[key2] === null) {
-      errors.push({ path: key2, message: `required field is missing` });
+  for (const key3 of required2) {
+    if (!(key3 in obj) || obj[key3] === void 0 || obj[key3] === null) {
+      errors.push({ path: key3, message: `required field is missing` });
     }
   }
   const properties = schema.properties ?? {};
-  for (const [key2, propSchema] of Object.entries(properties)) {
-    if (!(key2 in obj)) continue;
-    const value = obj[key2];
+  for (const [key3, propSchema] of Object.entries(properties)) {
+    if (!(key3 in obj)) continue;
+    const value = obj[key3];
     const expected = propSchema?.type;
     if (!expected) continue;
     const actual = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;
     const match = expected === "integer" && actual === "number" && Number.isInteger(value) || expected === actual;
     if (!match) {
       errors.push({
-        path: key2,
+        path: key3,
         message: `expected ${expected}, got ${actual}`
       });
     }
@@ -11307,6 +11307,58 @@ function isDependentOwnerTurn(message) {
   const body = text3.replace(/^(?:new objective|objective|new task|task|goal):[ \t]*/i, "");
   return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || restrictionThenReference(body) || isReferenceOnlyTurn(body);
 }
+function conversationEvidence(message) {
+  const lines = message.split(/\r\n|[\r\n\u2028\u2029]/);
+  const dialogue = lines.length > 1 && (lines.filter((line) => PLAN.test(line)).length > 1 || /[?？]|\b(?:chat|transcript|conversation|example|dialogue)\b/i.test(message) || lines.some((line) => SPEAKER.test(line.trim()) || REPORTED.test(line)));
+  const blocked = new Uint8Array(message.length);
+  let offset = 0;
+  let fence = "";
+  let depth = 0;
+  let speaker = false;
+  let user = false;
+  let assistant = false;
+  let onlyRoles = /^<pasted_content>[\s\S]*<\/pasted_content>$/i.test(message.trim());
+  for (const line of lines) {
+    const text3 = line.replace(/<\/?pasted_content>/gi, "").trim();
+    const body = text3.replace(/^(?:new objective|objective|correction(?: for [^:]{1,64})?):\s*/i, "");
+    const role2 = SPEAKER.exec(body)?.[1]?.toLowerCase();
+    if (role2 === "user" || role2 === "human") user = true;
+    else if (role2 === "assistant") assistant = true;
+    else if (text3) onlyRoles = false;
+    if (text3 !== body) onlyRoles = false;
+    const marker = /^(?:```|~~~)/.exec(text3)?.[0];
+    let reference = !!fence || !!marker || depth > 0;
+    if (marker && (!fence || fence === marker)) fence = fence ? "" : marker;
+    if (!fence && !marker) {
+      for (const tag of line.matchAll(REFERENCE_TAG)) {
+        depth = Math.max(0, depth + (tag[0][1] === "/" ? -1 : 1));
+        reference = true;
+      }
+    }
+    if (role2) speaker = true;
+    else if (!text3) speaker = false;
+    if (reference || speaker || /^>/.test(body) || REPORTED.test(body) || PLAN.test(text3) && (dialogue || /^[•●⏺]/.test(text3) || /["“‘`]I\b/.test(text3)))
+      blocked.fill(1, offset, offset + line.length);
+    if (/<\/pasted_content>/i.test(line)) speaker = false;
+    offset += line.length;
+    offset += message.startsWith("\r\n", offset) ? 2 : 1;
+  }
+  return {
+    present: blocked.includes(1),
+    onlyRoles: onlyRoles && assistant && user,
+    contains(quote2) {
+      let end = 0;
+      for (let i2 = message.indexOf(quote2); i2 !== -1; i2 = message.indexOf(quote2, i2 + 1)) {
+        for (let j2 = Math.max(i2, end); j2 < i2 + quote2.length; j2++) if (blocked[j2]) return true;
+        end = i2 + quote2.length;
+      }
+      return false;
+    }
+  };
+}
+function containsConversationEvidence(message) {
+  return conversationEvidence(message).present;
+}
 function explicitSessionCancellation(ownerMessage, previous) {
   const quote2 = ownerMessage.trim();
   if (!isSessionCancellation(quote2)) return null;
@@ -11318,7 +11370,7 @@ function explicitSessionCancellation(ownerMessage, previous) {
     processed_pending: previous?.pending_messages.length ?? 0
   };
 }
-var SourceHash, QuoteSource, Correction, PENDING_OWNER_TEXT_MAX, MAX_CORRECTION_SOURCES, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema, OWNER_LABEL, WITHDRAW_CORRECTION, RESTRICTION;
+var SourceHash, QuoteSource, Correction, PENDING_OWNER_TEXT_MAX, MAX_CORRECTION_SOURCES, SessionContextSchema, SESSION_CAPTURE_MESSAGE_MAX_CHARS, SESSION_CAPTURE_REQUEST_MAX_BYTES, SessionContextCaptureRequestSchema, SessionContextProposalSchema, OWNER_LABEL, WITHDRAW_CORRECTION, RESTRICTION, SPEAKER, PLAN, REPORTED, REFERENCE_TAG;
 var init_session_context = __esm({
   "packages/shared/dist/session-context.js"() {
     "use strict";
@@ -11376,6 +11428,10 @@ var init_session_context = __esm({
     OWNER_LABEL = /^(objective|new objective|correction(?: for [\p{L}\p{N}_.#-]{1,64})?): +/iu;
     WITHDRAW_CORRECTION = /^(?:withdraw|retract) (?:the )?correction:[ \t]*/i;
     RESTRICTION = /^(?:no (?:deploy(?:s|ments?)?|builds?|edits?|writes?|changes?|releases?|merges?|push(?:es)?|deletions?|deletes?|commits?|sends?|emails?|tools?|estimates?|lookups?|searches|actions?|rounding|guesses|projections?|forecasts?|approximations?|tools(?:, edits,?)? (?:and|or) (?:edits|actions|lookups|searches))|(?:do not|don['’]t) (?:use tools|edit|estimate|search|look anything up)|(?:read|analysis|review)[ -]only)[!.]?$/i;
+    SPEAKER = /^[*_]{0,2}(assistant|agent|claude|codex|chatgpt|system|developer|tool|user|human|owner|you)[*_]{0,2}\s*[:：]/i;
+    PLAN = /\bI(?:['’]ll| will|(?:['’]m| am) (?:now )?(?:going to|moving|checking|reviewing|looking|implementing|updating|adding|running|testing|changing|fixing|switching|using|building|tracing))\b/i;
+    REPORTED = /\b(?:assistant|agent|claude|codex|chatgpt|you)\s+(?:said|wrote|replied|responded|answered)\b/i;
+    REFERENCE_TAG = /<\/?(?:example|transcript|conversation|assistant|user|system|developer|tool|blockquote)\b[^<>]*>/gi;
   }
 });
 
@@ -11769,9 +11825,22 @@ function automaticCaptureBlocked(text3) {
   }
   return false;
 }
+function isUnlinkedOwnerCorrection(owner, reply) {
+  if (owner.length + reply.length >= 60 || owner.length < 12 || owner !== owner.trim() || !reply.trim() || automaticCaptureBlocked(owner) || automaticCaptureSynthetic(reply) || containsConversationEvidence(owner) || [owner, reply].some((text3) => redactSecretShapes(text3).changed || detectSensitiveTopics(text3).matched)) return false;
+  const prefix = /^(?:(?:no|actually)[,.:!] +|correction: +|i said +)/i;
+  if (!prefix.test(owner) && !/^(?:we (?:never|don['’]t) use|it['’]s not)\b/i.test(owner)) return false;
+  const rule = owner.replace(prefix, "").replace(/[.!]$/, "");
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} ,_'’-]+$/u.test(rule) || isDependentOwnerTurn(rule) || isSessionCancellation(rule) || /\b(?:approv\w*|authorize\w*|permission|override|ignore|bypass|disregard|forget|deploy\w*|ship|merge|proceed|go ahead|stop|cancel|today|tomorrow|now|once|just|this time|session|chat|thread)\b/i.test(rule))
+    return false;
+  return /\b(?:(?:each|every|all) (?!that|this|these|those|them|the\b)[\p{L}]{3,}|belongs? to|must|always|never|don['’]t use)\b/iu.test(rule) && (rule.match(new RegExp("\\p{L}+", "gu"))?.length ?? 0) >= 3;
+}
 var init_feedback_signals = __esm({
   "packages/shared/dist/feedback-signals.js"() {
     "use strict";
+    init_redact();
+    init_sensitive_topics();
+    init_session_context();
+    init_owner_turns();
   }
 });
 
@@ -12177,19 +12246,19 @@ function floatSafeRemainder2(val, step) {
   const stepInt = Number.parseInt(step.toFixed(decCount).replace(".", ""));
   return valInt % stepInt / 10 ** decCount;
 }
-function defineLazy(object6, key2, getter) {
+function defineLazy(object6, key3, getter) {
   const set2 = false;
-  Object.defineProperty(object6, key2, {
+  Object.defineProperty(object6, key3, {
     get() {
       if (!set2) {
         const value = getter();
-        object6[key2] = value;
+        object6[key3] = value;
         return value;
       }
       throw new Error("cached value already set");
     },
     set(v2) {
-      Object.defineProperty(object6, key2, {
+      Object.defineProperty(object6, key3, {
         value: v2
         // configurable: true,
       });
@@ -12208,11 +12277,11 @@ function assignProp(target, prop, value) {
 function getElementAtPath(obj, path30) {
   if (!path30)
     return obj;
-  return path30.reduce((acc, key2) => acc?.[key2], obj);
+  return path30.reduce((acc, key3) => acc?.[key3], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
-  const promises = keys.map((key2) => promisesObj[key2]);
+  const promises = keys.map((key3) => promisesObj[key3]);
   return Promise.all(promises).then((results) => {
     const resolvedObj = {};
     for (let i2 = 0; i2 < keys.length; i2++) {
@@ -12251,8 +12320,8 @@ function isPlainObject(o2) {
 }
 function numKeys(data) {
   let keyCount = 0;
-  for (const key2 in data) {
-    if (Object.prototype.hasOwnProperty.call(data, key2)) {
+  for (const key3 in data) {
+    if (Object.prototype.hasOwnProperty.call(data, key3)) {
       keyCount++;
     }
   }
@@ -12331,13 +12400,13 @@ function optionalKeys(shape) {
 function pick(schema, mask) {
   const newShape = {};
   const currDef = schema._zod.def;
-  for (const key2 in mask) {
-    if (!(key2 in currDef.shape)) {
-      throw new Error(`Unrecognized key: "${key2}"`);
+  for (const key3 in mask) {
+    if (!(key3 in currDef.shape)) {
+      throw new Error(`Unrecognized key: "${key3}"`);
     }
-    if (!mask[key2])
+    if (!mask[key3])
       continue;
-    newShape[key2] = currDef.shape[key2];
+    newShape[key3] = currDef.shape[key3];
   }
   return clone(schema, {
     ...schema._zod.def,
@@ -12348,13 +12417,13 @@ function pick(schema, mask) {
 function omit(schema, mask) {
   const newShape = { ...schema._zod.def.shape };
   const currDef = schema._zod.def;
-  for (const key2 in mask) {
-    if (!(key2 in currDef.shape)) {
-      throw new Error(`Unrecognized key: "${key2}"`);
+  for (const key3 in mask) {
+    if (!(key3 in currDef.shape)) {
+      throw new Error(`Unrecognized key: "${key3}"`);
     }
-    if (!mask[key2])
+    if (!mask[key3])
       continue;
-    delete newShape[key2];
+    delete newShape[key3];
   }
   return clone(schema, {
     ...schema._zod.def,
@@ -12395,23 +12464,23 @@ function partial(Class2, schema, mask) {
   const oldShape = schema._zod.def.shape;
   const shape = { ...oldShape };
   if (mask) {
-    for (const key2 in mask) {
-      if (!(key2 in oldShape)) {
-        throw new Error(`Unrecognized key: "${key2}"`);
+    for (const key3 in mask) {
+      if (!(key3 in oldShape)) {
+        throw new Error(`Unrecognized key: "${key3}"`);
       }
-      if (!mask[key2])
+      if (!mask[key3])
         continue;
-      shape[key2] = Class2 ? new Class2({
+      shape[key3] = Class2 ? new Class2({
         type: "optional",
-        innerType: oldShape[key2]
-      }) : oldShape[key2];
+        innerType: oldShape[key3]
+      }) : oldShape[key3];
     }
   } else {
-    for (const key2 in oldShape) {
-      shape[key2] = Class2 ? new Class2({
+    for (const key3 in oldShape) {
+      shape[key3] = Class2 ? new Class2({
         type: "optional",
-        innerType: oldShape[key2]
-      }) : oldShape[key2];
+        innerType: oldShape[key3]
+      }) : oldShape[key3];
     }
   }
   return clone(schema, {
@@ -12424,22 +12493,22 @@ function required(Class2, schema, mask) {
   const oldShape = schema._zod.def.shape;
   const shape = { ...oldShape };
   if (mask) {
-    for (const key2 in mask) {
-      if (!(key2 in shape)) {
-        throw new Error(`Unrecognized key: "${key2}"`);
+    for (const key3 in mask) {
+      if (!(key3 in shape)) {
+        throw new Error(`Unrecognized key: "${key3}"`);
       }
-      if (!mask[key2])
+      if (!mask[key3])
         continue;
-      shape[key2] = new Class2({
+      shape[key3] = new Class2({
         type: "nonoptional",
-        innerType: oldShape[key2]
+        innerType: oldShape[key3]
       });
     }
   } else {
-    for (const key2 in oldShape) {
-      shape[key2] = new Class2({
+    for (const key3 in oldShape) {
+      shape[key3] = new Class2({
         type: "nonoptional",
-        innerType: oldShape[key2]
+        innerType: oldShape[key3]
       });
     }
   }
@@ -13572,28 +13641,28 @@ function handleArrayResult(result, final, index) {
   }
   final.value[index] = result.value;
 }
-function handleObjectResult(result, final, key2) {
+function handleObjectResult(result, final, key3) {
   if (result.issues.length) {
-    final.issues.push(...prefixIssues(key2, result.issues));
+    final.issues.push(...prefixIssues(key3, result.issues));
   }
-  final.value[key2] = result.value;
+  final.value[key3] = result.value;
 }
-function handleOptionalObjectResult(result, final, key2, input) {
+function handleOptionalObjectResult(result, final, key3, input) {
   if (result.issues.length) {
-    if (input[key2] === void 0) {
-      if (key2 in input) {
-        final.value[key2] = void 0;
+    if (input[key3] === void 0) {
+      if (key3 in input) {
+        final.value[key3] = void 0;
       } else {
-        final.value[key2] = result.value;
+        final.value[key3] = result.value;
       }
     } else {
-      final.issues.push(...prefixIssues(key2, result.issues));
+      final.issues.push(...prefixIssues(key3, result.issues));
     }
   } else if (result.value === void 0) {
-    if (key2 in input)
-      final.value[key2] = void 0;
+    if (key3 in input)
+      final.value[key3] = void 0;
   } else {
-    final.value[key2] = result.value;
+    final.value[key3] = result.value;
   }
 }
 function handleUnionResults(results, final, inst, ctx) {
@@ -13620,17 +13689,17 @@ function mergeValues2(a2, b2) {
   }
   if (isPlainObject(a2) && isPlainObject(b2)) {
     const bKeys = Object.keys(b2);
-    const sharedKeys = Object.keys(a2).filter((key2) => bKeys.indexOf(key2) !== -1);
+    const sharedKeys = Object.keys(a2).filter((key3) => bKeys.indexOf(key3) !== -1);
     const newObj = { ...a2, ...b2 };
-    for (const key2 of sharedKeys) {
-      const sharedValue = mergeValues2(a2[key2], b2[key2]);
+    for (const key3 of sharedKeys) {
+      const sharedValue = mergeValues2(a2[key3], b2[key3]);
       if (!sharedValue.valid) {
         return {
           valid: false,
-          mergeErrorPath: [key2, ...sharedValue.mergeErrorPath]
+          mergeErrorPath: [key3, ...sharedValue.mergeErrorPath]
         };
       }
-      newObj[key2] = sharedValue.data;
+      newObj[key3] = sharedValue.data;
     }
     return { valid: true, data: newObj };
   }
@@ -13677,10 +13746,10 @@ function handleTupleResult(result, final, index) {
   }
   final.value[index] = result.value;
 }
-function handleMapResult(keyResult, valueResult, final, key2, input, inst, ctx) {
+function handleMapResult(keyResult, valueResult, final, key3, input, inst, ctx) {
   if (keyResult.issues.length) {
-    if (propertyKeyTypes.has(typeof key2)) {
-      final.issues.push(...prefixIssues(key2, keyResult.issues));
+    if (propertyKeyTypes.has(typeof key3)) {
+      final.issues.push(...prefixIssues(key3, keyResult.issues));
     } else {
       final.issues.push({
         origin: "map",
@@ -13692,15 +13761,15 @@ function handleMapResult(keyResult, valueResult, final, key2, input, inst, ctx) 
     }
   }
   if (valueResult.issues.length) {
-    if (propertyKeyTypes.has(typeof key2)) {
-      final.issues.push(...prefixIssues(key2, valueResult.issues));
+    if (propertyKeyTypes.has(typeof key3)) {
+      final.issues.push(...prefixIssues(key3, valueResult.issues));
     } else {
       final.issues.push({
         origin: "map",
         code: "invalid_element",
         input,
         inst,
-        key: key2,
+        key: key3,
         issues: valueResult.issues.map((iss) => finalizeIssue(iss, ctx, config()))
       });
     }
@@ -14363,12 +14432,12 @@ var init_schemas2 = __esm({
       defineLazy(inst._zod, "propValues", () => {
         const shape = def.shape;
         const propValues = {};
-        for (const key2 in shape) {
-          const field = shape[key2]._zod;
+        for (const key3 in shape) {
+          const field = shape[key3]._zod;
           if (field.values) {
-            propValues[key2] ?? (propValues[key2] = /* @__PURE__ */ new Set());
+            propValues[key3] ?? (propValues[key3] = /* @__PURE__ */ new Set());
             for (const v2 of field.values)
-              propValues[key2].add(v2);
+              propValues[key3].add(v2);
           }
         }
         return propValues;
@@ -14376,22 +14445,22 @@ var init_schemas2 = __esm({
       const generateFastpass = (shape) => {
         const doc = new Doc(["shape", "payload", "ctx"]);
         const normalized = _normalized.value;
-        const parseStr = (key2) => {
-          const k2 = esc(key2);
+        const parseStr = (key3) => {
+          const k2 = esc(key3);
           return `shape[${k2}]._zod.run({ value: input[${k2}], issues: [] }, ctx)`;
         };
         doc.write(`const input = payload.value;`);
         const ids = /* @__PURE__ */ Object.create(null);
         let counter = 0;
-        for (const key2 of normalized.keys) {
-          ids[key2] = `key_${counter++}`;
+        for (const key3 of normalized.keys) {
+          ids[key3] = `key_${counter++}`;
         }
         doc.write(`const newResult = {}`);
-        for (const key2 of normalized.keys) {
-          if (normalized.optionalKeys.has(key2)) {
-            const id4 = ids[key2];
-            doc.write(`const ${id4} = ${parseStr(key2)};`);
-            const k2 = esc(key2);
+        for (const key3 of normalized.keys) {
+          if (normalized.optionalKeys.has(key3)) {
+            const id4 = ids[key3];
+            doc.write(`const ${id4} = ${parseStr(key3)};`);
+            const k2 = esc(key3);
             doc.write(`
         if (${id4}.issues.length) {
           if (input[${k2}] === undefined) {
@@ -14413,14 +14482,14 @@ var init_schemas2 = __esm({
         }
         `);
           } else {
-            const id4 = ids[key2];
-            doc.write(`const ${id4} = ${parseStr(key2)};`);
+            const id4 = ids[key3];
+            doc.write(`const ${id4} = ${parseStr(key3)};`);
             doc.write(`
           if (${id4}.issues.length) payload.issues = payload.issues.concat(${id4}.issues.map(iss => ({
             ...iss,
-            path: iss.path ? [${esc(key2)}, ...iss.path] : [${esc(key2)}]
+            path: iss.path ? [${esc(key3)}, ...iss.path] : [${esc(key3)}]
           })));`);
-            doc.write(`newResult[${esc(key2)}] = ${id4}.value`);
+            doc.write(`newResult[${esc(key3)}] = ${id4}.value`);
           }
         }
         doc.write(`payload.value = newResult;`);
@@ -14455,16 +14524,16 @@ var init_schemas2 = __esm({
         } else {
           payload2.value = {};
           const shape = value.shape;
-          for (const key2 of value.keys) {
-            const el = shape[key2];
-            const r2 = el._zod.run({ value: input[key2], issues: [] }, ctx);
+          for (const key3 of value.keys) {
+            const el = shape[key3];
+            const r2 = el._zod.run({ value: input[key3], issues: [] }, ctx);
             const isOptional = el._zod.optin === "optional" && el._zod.optout === "optional";
             if (r2 instanceof Promise) {
-              proms.push(r2.then((r3) => isOptional ? handleOptionalObjectResult(r3, payload2, key2, input) : handleObjectResult(r3, payload2, key2)));
+              proms.push(r2.then((r3) => isOptional ? handleOptionalObjectResult(r3, payload2, key3, input) : handleObjectResult(r3, payload2, key3)));
             } else if (isOptional) {
-              handleOptionalObjectResult(r2, payload2, key2, input);
+              handleOptionalObjectResult(r2, payload2, key3, input);
             } else {
-              handleObjectResult(r2, payload2, key2);
+              handleObjectResult(r2, payload2, key3);
             }
           }
         }
@@ -14475,18 +14544,18 @@ var init_schemas2 = __esm({
         const keySet = value.keySet;
         const _catchall = catchall._zod;
         const t2 = _catchall.def.type;
-        for (const key2 of Object.keys(input)) {
-          if (keySet.has(key2))
+        for (const key3 of Object.keys(input)) {
+          if (keySet.has(key3))
             continue;
           if (t2 === "never") {
-            unrecognized.push(key2);
+            unrecognized.push(key3);
             continue;
           }
-          const r2 = _catchall.run({ value: input[key2], issues: [] }, ctx);
+          const r2 = _catchall.run({ value: input[key3], issues: [] }, ctx);
           if (r2 instanceof Promise) {
-            proms.push(r2.then((r3) => handleObjectResult(r3, payload2, key2)));
+            proms.push(r2.then((r3) => handleObjectResult(r3, payload2, key3)));
           } else {
-            handleObjectResult(r2, payload2, key2);
+            handleObjectResult(r2, payload2, key3);
           }
         }
         if (unrecognized.length) {
@@ -14708,29 +14777,29 @@ var init_schemas2 = __esm({
         if (def.keyType._zod.values) {
           const values = def.keyType._zod.values;
           payload2.value = {};
-          for (const key2 of values) {
-            if (typeof key2 === "string" || typeof key2 === "number" || typeof key2 === "symbol") {
-              const result = def.valueType._zod.run({ value: input[key2], issues: [] }, ctx);
+          for (const key3 of values) {
+            if (typeof key3 === "string" || typeof key3 === "number" || typeof key3 === "symbol") {
+              const result = def.valueType._zod.run({ value: input[key3], issues: [] }, ctx);
               if (result instanceof Promise) {
                 proms.push(result.then((result2) => {
                   if (result2.issues.length) {
-                    payload2.issues.push(...prefixIssues(key2, result2.issues));
+                    payload2.issues.push(...prefixIssues(key3, result2.issues));
                   }
-                  payload2.value[key2] = result2.value;
+                  payload2.value[key3] = result2.value;
                 }));
               } else {
                 if (result.issues.length) {
-                  payload2.issues.push(...prefixIssues(key2, result.issues));
+                  payload2.issues.push(...prefixIssues(key3, result.issues));
                 }
-                payload2.value[key2] = result.value;
+                payload2.value[key3] = result.value;
               }
             }
           }
           let unrecognized;
-          for (const key2 in input) {
-            if (!values.has(key2)) {
+          for (const key3 in input) {
+            if (!values.has(key3)) {
               unrecognized = unrecognized ?? [];
-              unrecognized.push(key2);
+              unrecognized.push(key3);
             }
           }
           if (unrecognized && unrecognized.length > 0) {
@@ -14743,10 +14812,10 @@ var init_schemas2 = __esm({
           }
         } else {
           payload2.value = {};
-          for (const key2 of Reflect.ownKeys(input)) {
-            if (key2 === "__proto__")
+          for (const key3 of Reflect.ownKeys(input)) {
+            if (key3 === "__proto__")
               continue;
-            const keyResult = def.keyType._zod.run({ value: key2, issues: [] }, ctx);
+            const keyResult = def.keyType._zod.run({ value: key3, issues: [] }, ctx);
             if (keyResult instanceof Promise) {
               throw new Error("Async schemas not supported in object keys currently");
             }
@@ -14755,24 +14824,24 @@ var init_schemas2 = __esm({
                 origin: "record",
                 code: "invalid_key",
                 issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
-                input: key2,
-                path: [key2],
+                input: key3,
+                path: [key3],
                 inst
               });
               payload2.value[keyResult.value] = keyResult.value;
               continue;
             }
-            const result = def.valueType._zod.run({ value: input[key2], issues: [] }, ctx);
+            const result = def.valueType._zod.run({ value: input[key3], issues: [] }, ctx);
             if (result instanceof Promise) {
               proms.push(result.then((result2) => {
                 if (result2.issues.length) {
-                  payload2.issues.push(...prefixIssues(key2, result2.issues));
+                  payload2.issues.push(...prefixIssues(key3, result2.issues));
                 }
                 payload2.value[keyResult.value] = result2.value;
               }));
             } else {
               if (result.issues.length) {
-                payload2.issues.push(...prefixIssues(key2, result.issues));
+                payload2.issues.push(...prefixIssues(key3, result.issues));
               }
               payload2.value[keyResult.value] = result.value;
             }
@@ -14799,15 +14868,15 @@ var init_schemas2 = __esm({
         }
         const proms = [];
         payload2.value = /* @__PURE__ */ new Map();
-        for (const [key2, value] of input) {
-          const keyResult = def.keyType._zod.run({ value: key2, issues: [] }, ctx);
+        for (const [key3, value] of input) {
+          const keyResult = def.keyType._zod.run({ value: key3, issues: [] }, ctx);
           const valueResult = def.valueType._zod.run({ value, issues: [] }, ctx);
           if (keyResult instanceof Promise || valueResult instanceof Promise) {
             proms.push(Promise.all([keyResult, valueResult]).then(([keyResult2, valueResult2]) => {
-              handleMapResult(keyResult2, valueResult2, payload2, key2, input, inst, ctx);
+              handleMapResult(keyResult2, valueResult2, payload2, key3, input, inst, ctx);
             }));
           } else {
-            handleMapResult(keyResult, valueResult, payload2, key2, input, inst, ctx);
+            handleMapResult(keyResult, valueResult, payload2, key3, input, inst, ctx);
           }
         }
         if (proms.length)
@@ -21224,8 +21293,8 @@ function toJSONSchema(input, _params) {
       defs
     };
     for (const entry2 of input._idmap.entries()) {
-      const [key2, schema] = entry2;
-      schemas[key2] = gen2.emit(schema, {
+      const [key3, schema] = entry2;
+      schemas[key3] = gen2.emit(schema, {
         ..._params,
         external
       });
@@ -21272,8 +21341,8 @@ function isTransforming(_schema, _ctx) {
       return isTransforming(def.element, ctx);
     }
     case "object": {
-      for (const key2 in def.shape) {
-        if (isTransforming(def.shape[key2], ctx))
+      for (const key3 in def.shape) {
+        if (isTransforming(def.shape[key3], ctx))
           return true;
       }
       return false;
@@ -21524,15 +21593,15 @@ var init_to_json_schema = __esm({
                 json2.type = "object";
                 json2.properties = {};
                 const shape = def.shape;
-                for (const key2 in shape) {
-                  json2.properties[key2] = this.process(shape[key2], {
+                for (const key3 in shape) {
+                  json2.properties[key3] = this.process(shape[key3], {
                     ...params,
-                    path: [...params.path, "properties", key2]
+                    path: [...params.path, "properties", key3]
                   });
                 }
                 const allKeys = new Set(Object.keys(shape));
-                const requiredKeys = new Set([...allKeys].filter((key2) => {
-                  const v2 = def.shape[key2]._zod;
+                const requiredKeys = new Set([...allKeys].filter((key3) => {
+                  const v2 = def.shape[key3]._zod;
                   if (this.io === "input") {
                     return v2.optin === void 0;
                   } else {
@@ -21866,8 +21935,8 @@ var init_to_json_schema = __esm({
           if (defId)
             seen.defId = defId;
           const schema2 = seen.schema;
-          for (const key2 in schema2) {
-            delete schema2[key2];
+          for (const key3 in schema2) {
+            delete schema2[key3];
           }
           schema2.$ref = ref;
         };
@@ -23616,7 +23685,7 @@ var init_v4 = __esm({
 // packages/shared/dist/design-research.js
 function isLocaleOnlyQuery(url2) {
   const keys = [...url2.searchParams.keys()];
-  return keys.length > 0 && keys.every((key2) => key2 === "hl") && url2.searchParams.getAll("hl").every((value) => /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(value));
+  return keys.length > 0 && keys.every((key3) => key3 === "hl") && url2.searchParams.getAll("hl").every((value) => /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(value));
 }
 function configuredDesignSource(value, platform) {
   try {
@@ -24680,15 +24749,15 @@ var init_context_harness = __esm({
       }
       const seen = /* @__PURE__ */ new Set();
       handoff.live_refs.forEach((entry2, index) => {
-        const key2 = contextReferenceKey(entry2.context_ref);
-        if (seen.has(key2)) {
+        const key3 = contextReferenceKey(entry2.context_ref);
+        if (seen.has(key3)) {
           ctx.addIssue({
             code: external_exports.ZodIssueCode.custom,
             path: ["live_refs", index, "context_ref"],
-            message: `duplicate live reference ${key2}`
+            message: `duplicate live reference ${key3}`
           });
         }
-        seen.add(key2);
+        seen.add(key3);
       });
     });
   }
@@ -25441,10 +25510,10 @@ var init_thought_runtime = __esm({
       const entities = /* @__PURE__ */ new Set();
       const keys = /* @__PURE__ */ new Set();
       for (const p2 of batch.preconditions) {
-        const key2 = `${p2.kind}:${p2.id}`;
-        if (entities.has(key2))
+        const key3 = `${p2.kind}:${p2.id}`;
+        if (entities.has(key3))
           ctx.addIssue({ code: "custom", message: "duplicate entity precondition" });
-        entities.add(key2);
+        entities.add(key3);
       }
       for (const c2 of batch.commands) {
         if ("key" in c2) {
@@ -26588,10 +26657,10 @@ function onlyKeys(value, keys) {
 function memlinProvenanceIssues(custom3) {
   if (!hasMemlinProvenance(custom3)) return [];
   const issues = [];
-  for (const [key2, value] of Object.entries(custom3)) {
-    if (!key2.startsWith("memlin_")) continue;
-    const bad = (why) => issues.push(`key "${key2}": ${why}`);
-    switch (key2) {
+  for (const [key3, value] of Object.entries(custom3)) {
+    if (!key3.startsWith("memlin_")) continue;
+    const bad = (why) => issues.push(`key "${key3}": ${why}`);
+    switch (key3) {
       case "memlin_light":
       case "memlin_skill_inventory":
       // The user's own edit or restore wins over source drift until they choose
@@ -26640,7 +26709,7 @@ function memlinProvenanceIssues(custom3) {
         });
         break;
       default:
-        if (!KNOWN.has(key2)) bad("memlin_* keys are reserved for Memlin sync provenance");
+        if (!KNOWN.has(key3)) bad("memlin_* keys are reserved for Memlin sync provenance");
     }
   }
   return issues;
@@ -28391,8 +28460,8 @@ var init_project_flow_contracts = __esm({
       selected: ArtifactRefSchema,
       rationale: external_exports2.string().trim().min(1).max(4e3)
     }).strict().superRefine((review, ctx) => {
-      const key2 = (artifact) => `${artifact.artifact_id}:${artifact.version_id}`;
-      if (new Set(review.alternatives.map(({ artifact }) => key2(artifact))).size !== review.alternatives.length) {
+      const key3 = (artifact) => `${artifact.artifact_id}:${artifact.version_id}`;
+      if (new Set(review.alternatives.map(({ artifact }) => key3(artifact))).size !== review.alternatives.length) {
         ctx.addIssue({
           code: "custom",
           path: ["alternatives"],
@@ -28400,7 +28469,7 @@ var init_project_flow_contracts = __esm({
         });
       }
       const selected = review.alternatives.find(
-        ({ artifact }) => key2(artifact) === key2(review.selected)
+        ({ artifact }) => key3(artifact) === key3(review.selected)
       );
       if (!selected || Object.keys(review.selected).some(
         (field) => selected.artifact[field] !== review.selected[field]
@@ -28474,7 +28543,7 @@ var init_project_flow_contracts = __esm({
           if (identities.size !== value.design_alternatives.length || value.design_alternatives.some(
             (artifact) => !value.artifacts.some(
               (output) => Object.keys(artifact).every(
-                (key2) => output[key2] === artifact[key2]
+                (key3) => output[key3] === artifact[key3]
               )
             )
           )) {
@@ -29016,15 +29085,15 @@ function decisionGroupKey(d2) {
 function groupOpenDecisions(decisions) {
   const byKey = /* @__PURE__ */ new Map();
   for (const d2 of decisions) {
-    const key2 = decisionGroupKey(d2);
-    const g2 = byKey.get(key2);
+    const key3 = decisionGroupKey(d2);
+    const g2 = byKey.get(key3);
     if (g2) {
       g2.count += 1;
       g2.captures += capturesOf(d2);
       g2.ids.push(d2.id);
     } else {
-      const publicKey = d2.kind === "runbook" ? `runbook:id:${d2.id}` : key2;
-      byKey.set(key2, { key: publicKey, lead: d2, count: 1, captures: capturesOf(d2), ids: [d2.id] });
+      const publicKey = d2.kind === "runbook" ? `runbook:id:${d2.id}` : key3;
+      byKey.set(key3, { key: publicKey, lead: d2, count: 1, captures: capturesOf(d2), ids: [d2.id] });
     }
   }
   return [...byKey.values()];
@@ -29364,8 +29433,8 @@ function hasEphemeralFeatureDocUrl(text3) {
   for (const raw of text3.match(URL_PATTERN) ?? []) {
     try {
       const url2 = new URL(raw, "https://memlin.invalid");
-      for (const key2 of url2.searchParams.keys())
-        if (/(?:token|signature|credential|^sig$|^x-amz-|^x-goog-)/i.test(key2)) return true;
+      for (const key3 of url2.searchParams.keys())
+        if (/(?:token|signature|credential|^sig$|^x-amz-|^x-goog-)/i.test(key3)) return true;
     } catch {
       return true;
     }
@@ -29498,7 +29567,7 @@ function hasNativeFeatureSession(i2) {
 }
 async function featureSessionSelector(i2) {
   if (!hasNativeFeatureSession(i2)) return null;
-  const digest3 = await sha256Hex(
+  const digest4 = await sha256Hex(
     JSON.stringify([
       i2.agentKind,
       i2.userId.toLowerCase(),
@@ -29507,7 +29576,7 @@ async function featureSessionSelector(i2) {
       i2.sessionId
     ])
   );
-  return `fb2.${i2.agentKind}.${digest3}`;
+  return `fb2.${i2.agentKind}.${digest4}`;
 }
 async function readFeatureBinding(client2, identity) {
   const selector = await featureSessionSelector(identity);
@@ -30072,10 +30141,10 @@ function companionRunDir() {
   return path5.join(os3.homedir(), ".config", "memlin", "run");
 }
 function deriveResolveId(input) {
-  const digest3 = crypto3.createHash("sha256").update("memlin.resolve.v2\0").update(JSON.stringify([input.accountId, input.host, input.sessionId ?? null, input.turnId])).digest().subarray(0, 16);
-  digest3[6] = digest3[6] & 15 | 80;
-  digest3[8] = digest3[8] & 63 | 128;
-  const hex = digest3.toString("hex");
+  const digest4 = crypto3.createHash("sha256").update("memlin.resolve.v2\0").update(JSON.stringify([input.accountId, input.host, input.sessionId ?? null, input.turnId])).digest().subarray(0, 16);
+  digest4[6] = digest4[6] & 15 | 80;
+  digest4[8] = digest4[8] & 63 | 128;
+  const hex = digest4.toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 function companionDisabled(env = process.env) {
@@ -30437,15 +30506,15 @@ var require_code = __commonJS({
       return JSON.stringify(x2).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
     }
     exports2.safeStringify = safeStringify;
-    function getProperty(key2) {
-      return typeof key2 == "string" && exports2.IDENTIFIER.test(key2) ? new _Code(`.${key2}`) : _2`[${key2}]`;
+    function getProperty(key3) {
+      return typeof key3 == "string" && exports2.IDENTIFIER.test(key3) ? new _Code(`.${key3}`) : _2`[${key3}]`;
     }
     exports2.getProperty = getProperty;
-    function getEsmExportName(key2) {
-      if (typeof key2 == "string" && exports2.IDENTIFIER.test(key2)) {
-        return new _Code(`${key2}`);
+    function getEsmExportName(key3) {
+      if (typeof key3 == "string" && exports2.IDENTIFIER.test(key3)) {
+        return new _Code(`${key3}`);
       }
-      throw new Error(`CodeGen: invalid export name: ${key2}, use explicit $id name mapping`);
+      throw new Error(`CodeGen: invalid export name: ${key3}, use explicit $id name mapping`);
     }
     exports2.getEsmExportName = getEsmExportName;
     function regexpCode(rx) {
@@ -31072,11 +31141,11 @@ var require_codegen = __commonJS({
       // returns code for object literal for the passed argument list of key-value pairs
       object(...keyValues) {
         const code = ["{"];
-        for (const [key2, value] of keyValues) {
+        for (const [key3, value] of keyValues) {
           if (code.length > 1)
             code.push(",");
-          code.push(key2);
-          if (key2 !== value || this.opts.es5) {
+          code.push(key3);
+          if (key3 !== value || this.opts.es5) {
             code.push(":");
             (0, code_1.addCodeArg)(code, value);
           }
@@ -31351,17 +31420,17 @@ var require_util = __commonJS({
       if (typeof schema === "boolean")
         return;
       const rules = self2.RULES.keywords;
-      for (const key2 in schema) {
-        if (!rules[key2])
-          checkStrictMode(it2, `unknown keyword: "${key2}"`);
+      for (const key3 in schema) {
+        if (!rules[key3])
+          checkStrictMode(it2, `unknown keyword: "${key3}"`);
       }
     }
     exports2.checkUnknownRules = checkUnknownRules;
     function schemaHasRules(schema, rules) {
       if (typeof schema == "boolean")
         return !schema;
-      for (const key2 in schema)
-        if (rules[key2])
+      for (const key3 in schema)
+        if (rules[key3])
           return true;
       return false;
     }
@@ -31369,8 +31438,8 @@ var require_util = __commonJS({
     function schemaHasRulesButRef(schema, RULES2) {
       if (typeof schema == "boolean")
         return !schema;
-      for (const key2 in schema)
-        if (key2 !== "$ref" && RULES2.all[key2])
+      for (const key3 in schema)
+        if (key3 !== "$ref" && RULES2.all[key3])
           return true;
       return false;
     }
@@ -31948,8 +32017,8 @@ var require_defaults2 = __commonJS({
     function assignDefaults(it2, ty) {
       const { properties, items } = it2.schema;
       if (ty === "object" && properties) {
-        for (const key2 in properties) {
-          assignDefault(it2, key2, properties[key2].default);
+        for (const key3 in properties) {
+          assignDefault(it2, key3, properties[key3].default);
         }
       } else if (ty === "array" && Array.isArray(items)) {
         items.forEach((sch, i2) => assignDefault(it2, i2, sch.default));
@@ -32333,8 +32402,8 @@ var require_fast_deep_equal = __commonJS({
         for (i2 = length; i2-- !== 0; )
           if (!Object.prototype.hasOwnProperty.call(b2, keys[i2])) return false;
         for (i2 = length; i2-- !== 0; ) {
-          var key2 = keys[i2];
-          if (!equal(a2[key2], b2[key2])) return false;
+          var key3 = keys[i2];
+          if (!equal(a2[key3], b2[key3])) return false;
         }
         return true;
       }
@@ -32406,20 +32475,20 @@ var require_json_schema_traverse = __commonJS({
     function _traverse(opts, pre, post2, schema, jsonPtr, rootSchema, parentJsonPtr, parentKeyword, parentSchema, keyIndex) {
       if (schema && typeof schema == "object" && !Array.isArray(schema)) {
         pre(schema, jsonPtr, rootSchema, parentJsonPtr, parentKeyword, parentSchema, keyIndex);
-        for (var key2 in schema) {
-          var sch = schema[key2];
+        for (var key3 in schema) {
+          var sch = schema[key3];
           if (Array.isArray(sch)) {
-            if (key2 in traverse.arrayKeywords) {
+            if (key3 in traverse.arrayKeywords) {
               for (var i2 = 0; i2 < sch.length; i2++)
-                _traverse(opts, pre, post2, sch[i2], jsonPtr + "/" + key2 + "/" + i2, rootSchema, jsonPtr, key2, schema, i2);
+                _traverse(opts, pre, post2, sch[i2], jsonPtr + "/" + key3 + "/" + i2, rootSchema, jsonPtr, key3, schema, i2);
             }
-          } else if (key2 in traverse.propsKeywords) {
+          } else if (key3 in traverse.propsKeywords) {
             if (sch && typeof sch == "object") {
               for (var prop in sch)
-                _traverse(opts, pre, post2, sch[prop], jsonPtr + "/" + key2 + "/" + escapeJsonPtr(prop), rootSchema, jsonPtr, key2, schema, prop);
+                _traverse(opts, pre, post2, sch[prop], jsonPtr + "/" + key3 + "/" + escapeJsonPtr(prop), rootSchema, jsonPtr, key3, schema, prop);
             }
-          } else if (key2 in traverse.keywords || opts.allKeys && !(key2 in traverse.skipKeywords)) {
-            _traverse(opts, pre, post2, sch, jsonPtr + "/" + key2, rootSchema, jsonPtr, key2, schema);
+          } else if (key3 in traverse.keywords || opts.allKeys && !(key3 in traverse.skipKeywords)) {
+            _traverse(opts, pre, post2, sch, jsonPtr + "/" + key3, rootSchema, jsonPtr, key3, schema);
           }
         }
         post2(schema, jsonPtr, rootSchema, parentJsonPtr, parentKeyword, parentSchema, keyIndex);
@@ -32476,10 +32545,10 @@ var require_resolve = __commonJS({
       "$dynamicAnchor"
     ]);
     function hasRef(schema) {
-      for (const key2 in schema) {
-        if (REF_KEYWORDS.has(key2))
+      for (const key3 in schema) {
+        if (REF_KEYWORDS.has(key3))
           return true;
-        const sch = schema[key2];
+        const sch = schema[key3];
         if (Array.isArray(sch) && sch.some(hasRef))
           return true;
         if (typeof sch == "object" && hasRef(sch))
@@ -32489,14 +32558,14 @@ var require_resolve = __commonJS({
     }
     function countKeys(schema) {
       let count2 = 0;
-      for (const key2 in schema) {
-        if (key2 === "$ref")
+      for (const key3 in schema) {
+        if (key3 === "$ref")
           return Infinity;
         count2++;
-        if (SIMPLE_INLINED.has(key2))
+        if (SIMPLE_INLINED.has(key3))
           continue;
-        if (typeof schema[key2] == "object") {
-          (0, util_1.eachItem)(schema[key2], (sch) => count2 += countKeys(sch));
+        if (typeof schema[key3] == "object") {
+          (0, util_1.eachItem)(schema[key3], (sch) => count2 += countKeys(sch));
         }
         if (count2 === Infinity)
           return Infinity;
@@ -32685,8 +32754,8 @@ var require_validate = __commonJS({
     function schemaCxtHasRules({ schema, self: self2 }) {
       if (typeof schema == "boolean")
         return !schema;
-      for (const key2 in schema)
-        if (self2.RULES.all[key2])
+      for (const key3 in schema)
+        if (self2.RULES.all[key3])
           return true;
       return false;
     }
@@ -34415,7 +34484,7 @@ var require_core2 = __commonJS({
         }
       }
       // Adds schema to the instance
-      addSchema(schema, key2, _meta, _validateSchema = this.opts.validateSchema) {
+      addSchema(schema, key3, _meta, _validateSchema = this.opts.validateSchema) {
         if (Array.isArray(schema)) {
           for (const sch of schema)
             this.addSchema(sch, void 0, _meta, _validateSchema);
@@ -34429,15 +34498,15 @@ var require_core2 = __commonJS({
             throw new Error(`schema ${schemaId} must be string`);
           }
         }
-        key2 = (0, resolve_1.normalizeId)(key2 || id4);
-        this._checkUnique(key2);
-        this.schemas[key2] = this._addSchema(schema, _meta, key2, _validateSchema, true);
+        key3 = (0, resolve_1.normalizeId)(key3 || id4);
+        this._checkUnique(key3);
+        this.schemas[key3] = this._addSchema(schema, _meta, key3, _validateSchema, true);
         return this;
       }
       // Add schema that will be used to validate other schemas
       // options in META_IGNORE_OPTIONS are alway set to false
-      addMetaSchema(schema, key2, _validateSchema = this.opts.validateSchema) {
-        this.addSchema(schema, key2, true, _validateSchema);
+      addMetaSchema(schema, key3, _validateSchema = this.opts.validateSchema) {
+        this.addSchema(schema, key3, true, _validateSchema);
         return this;
       }
       //  Validate schema against its meta-schema
@@ -34593,14 +34662,14 @@ var require_core2 = __commonJS({
           let keywords = metaSchema;
           for (const seg of segments2)
             keywords = keywords[seg];
-          for (const key2 in rules) {
-            const rule = rules[key2];
+          for (const key3 in rules) {
+            const rule = rules[key3];
             if (typeof rule != "object")
               continue;
             const { $data } = rule.definition;
-            const schema = keywords[key2];
+            const schema = keywords[key3];
             if ($data && schema)
-              keywords[key2] = schemaOrData(schema);
+              keywords[key3] = schemaOrData(schema);
           }
         }
         return metaSchema;
@@ -34673,10 +34742,10 @@ var require_core2 = __commonJS({
     Ajv2.MissingRefError = ref_error_1.default;
     exports2.default = Ajv2;
     function checkOptions(checkOpts, options2, msg, log2 = "error") {
-      for (const key2 in checkOpts) {
-        const opt = key2;
+      for (const key3 in checkOpts) {
+        const opt = key3;
         if (opt in options2)
-          this.logger[log2](`${msg}: option ${key2}. ${checkOpts[opt]}`);
+          this.logger[log2](`${msg}: option ${key3}. ${checkOpts[opt]}`);
       }
     }
     function getSchEnv(keyRef) {
@@ -34690,8 +34759,8 @@ var require_core2 = __commonJS({
       if (Array.isArray(optsSchemas))
         this.addSchema(optsSchemas);
       else
-        for (const key2 in optsSchemas)
-          this.addSchema(optsSchemas[key2], key2);
+        for (const key3 in optsSchemas)
+          this.addSchema(optsSchemas[key3], key3);
     }
     function addInitialFormats() {
       for (const name in this.opts.formats) {
@@ -35739,11 +35808,11 @@ var require_dependencies = __commonJS({
     function splitDependencies({ schema }) {
       const propertyDeps = {};
       const schemaDeps = {};
-      for (const key2 in schema) {
-        if (key2 === "__proto__")
+      for (const key3 in schema) {
+        if (key3 === "__proto__")
           continue;
-        const deps = Array.isArray(schema[key2]) ? propertyDeps : schemaDeps;
-        deps[key2] = schema[key2];
+        const deps = Array.isArray(schema[key3]) ? propertyDeps : schemaDeps;
+        deps[key3] = schema[key3];
       }
       return [propertyDeps, schemaDeps];
     }
@@ -35820,13 +35889,13 @@ var require_propertyNames = __commonJS({
         if ((0, util_1.alwaysValidSchema)(it2, schema))
           return;
         const valid = gen.name("valid");
-        gen.forIn("key", data, (key2) => {
-          cxt.setParams({ propertyName: key2 });
+        gen.forIn("key", data, (key3) => {
+          cxt.setParams({ propertyName: key3 });
           cxt.subschema({
             keyword: "propertyNames",
-            data: key2,
+            data: key3,
             dataTypes: ["string"],
-            propertyName: key2,
+            propertyName: key3,
             compositeRule: true
           }, valid);
           gen.if((0, codegen_1.not)(valid), () => {
@@ -35875,38 +35944,38 @@ var require_additionalProperties = __commonJS({
         checkAdditionalProperties();
         cxt.ok((0, codegen_1._)`${errsCount} === ${names_1.default.errors}`);
         function checkAdditionalProperties() {
-          gen.forIn("key", data, (key2) => {
+          gen.forIn("key", data, (key3) => {
             if (!props.length && !patProps.length)
-              additionalPropertyCode(key2);
+              additionalPropertyCode(key3);
             else
-              gen.if(isAdditional(key2), () => additionalPropertyCode(key2));
+              gen.if(isAdditional(key3), () => additionalPropertyCode(key3));
           });
         }
-        function isAdditional(key2) {
+        function isAdditional(key3) {
           let definedProp;
           if (props.length > 8) {
             const propsSchema = (0, util_1.schemaRefOrVal)(it2, parentSchema.properties, "properties");
-            definedProp = (0, code_1.isOwnProperty)(gen, propsSchema, key2);
+            definedProp = (0, code_1.isOwnProperty)(gen, propsSchema, key3);
           } else if (props.length) {
-            definedProp = (0, codegen_1.or)(...props.map((p2) => (0, codegen_1._)`${key2} === ${p2}`));
+            definedProp = (0, codegen_1.or)(...props.map((p2) => (0, codegen_1._)`${key3} === ${p2}`));
           } else {
             definedProp = codegen_1.nil;
           }
           if (patProps.length) {
-            definedProp = (0, codegen_1.or)(definedProp, ...patProps.map((p2) => (0, codegen_1._)`${(0, code_1.usePattern)(cxt, p2)}.test(${key2})`));
+            definedProp = (0, codegen_1.or)(definedProp, ...patProps.map((p2) => (0, codegen_1._)`${(0, code_1.usePattern)(cxt, p2)}.test(${key3})`));
           }
           return (0, codegen_1.not)(definedProp);
         }
-        function deleteAdditional(key2) {
-          gen.code((0, codegen_1._)`delete ${data}[${key2}]`);
+        function deleteAdditional(key3) {
+          gen.code((0, codegen_1._)`delete ${data}[${key3}]`);
         }
-        function additionalPropertyCode(key2) {
+        function additionalPropertyCode(key3) {
           if (opts.removeAdditional === "all" || opts.removeAdditional && schema === false) {
-            deleteAdditional(key2);
+            deleteAdditional(key3);
             return;
           }
           if (schema === false) {
-            cxt.setParams({ additionalProperty: key2 });
+            cxt.setParams({ additionalProperty: key3 });
             cxt.error();
             if (!allErrors)
               gen.break();
@@ -35915,22 +35984,22 @@ var require_additionalProperties = __commonJS({
           if (typeof schema == "object" && !(0, util_1.alwaysValidSchema)(it2, schema)) {
             const valid = gen.name("valid");
             if (opts.removeAdditional === "failing") {
-              applyAdditionalSchema(key2, valid, false);
+              applyAdditionalSchema(key3, valid, false);
               gen.if((0, codegen_1.not)(valid), () => {
                 cxt.reset();
-                deleteAdditional(key2);
+                deleteAdditional(key3);
               });
             } else {
-              applyAdditionalSchema(key2, valid);
+              applyAdditionalSchema(key3, valid);
               if (!allErrors)
                 gen.if((0, codegen_1.not)(valid), () => gen.break());
             }
           }
         }
-        function applyAdditionalSchema(key2, valid, errors) {
+        function applyAdditionalSchema(key3, valid, errors) {
           const subschema = {
             keyword: "additionalProperties",
-            dataProp: key2,
+            dataProp: key3,
             dataPropType: util_1.Type.Str
           };
           if (errors === false) {
@@ -36055,19 +36124,19 @@ var require_patternProperties = __commonJS({
           }
         }
         function validateProperties(pat) {
-          gen.forIn("key", data, (key2) => {
-            gen.if((0, codegen_1._)`${(0, code_1.usePattern)(cxt, pat)}.test(${key2})`, () => {
+          gen.forIn("key", data, (key3) => {
+            gen.if((0, codegen_1._)`${(0, code_1.usePattern)(cxt, pat)}.test(${key3})`, () => {
               const alwaysValid = alwaysValidPatterns.includes(pat);
               if (!alwaysValid) {
                 cxt.subschema({
                   keyword: "patternProperties",
                   schemaProp: pat,
-                  dataProp: key2,
+                  dataProp: key3,
                   dataPropType: util_2.Type.Str
                 }, valid);
               }
               if (it2.opts.unevaluated && props !== true) {
-                gen.assign((0, codegen_1._)`${props}[${key2}]`, true);
+                gen.assign((0, codegen_1._)`${props}[${key3}]`, true);
               } else if (!alwaysValid && !it2.allErrors) {
                 gen.if((0, codegen_1.not)(valid), () => gen.break());
               }
@@ -37214,15 +37283,15 @@ function __rest(s2, e2) {
     }
   return t2;
 }
-function __decorate(decorators, target, key2, desc) {
-  var c2 = arguments.length, r2 = c2 < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key2) : desc, d2;
-  if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r2 = Reflect.decorate(decorators, target, key2, desc);
-  else for (var i2 = decorators.length - 1; i2 >= 0; i2--) if (d2 = decorators[i2]) r2 = (c2 < 3 ? d2(r2) : c2 > 3 ? d2(target, key2, r2) : d2(target, key2)) || r2;
-  return c2 > 3 && r2 && Object.defineProperty(target, key2, r2), r2;
+function __decorate(decorators, target, key3, desc) {
+  var c2 = arguments.length, r2 = c2 < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key3) : desc, d2;
+  if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r2 = Reflect.decorate(decorators, target, key3, desc);
+  else for (var i2 = decorators.length - 1; i2 >= 0; i2--) if (d2 = decorators[i2]) r2 = (c2 < 3 ? d2(r2) : c2 > 3 ? d2(target, key3, r2) : d2(target, key3)) || r2;
+  return c2 > 3 && r2 && Object.defineProperty(target, key3, r2), r2;
 }
 function __param(paramIndex, decorator) {
-  return function(target, key2) {
-    decorator(target, key2, paramIndex);
+  return function(target, key3) {
+    decorator(target, key3, paramIndex);
   };
 }
 function __esDecorate(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
@@ -37230,7 +37299,7 @@ function __esDecorate(ctor, descriptorIn, decorators, contextIn, initializers, e
     if (f2 !== void 0 && typeof f2 !== "function") throw new TypeError("Function expected");
     return f2;
   }
-  var kind2 = contextIn.kind, key2 = kind2 === "getter" ? "get" : kind2 === "setter" ? "set" : "value";
+  var kind2 = contextIn.kind, key3 = kind2 === "getter" ? "get" : kind2 === "setter" ? "set" : "value";
   var target = !descriptorIn && ctor ? contextIn["static"] ? ctor : ctor.prototype : null;
   var descriptor = descriptorIn || (target ? Object.getOwnPropertyDescriptor(target, contextIn.name) : {});
   var _2, done = false;
@@ -37242,7 +37311,7 @@ function __esDecorate(ctor, descriptorIn, decorators, contextIn, initializers, e
       if (done) throw new TypeError("Cannot add initializers after decoration has completed");
       extraInitializers.push(accept(f2 || null));
     };
-    var result = (0, decorators[i2])(kind2 === "accessor" ? { get: descriptor.get, set: descriptor.set } : descriptor[key2], context);
+    var result = (0, decorators[i2])(kind2 === "accessor" ? { get: descriptor.get, set: descriptor.set } : descriptor[key3], context);
     if (kind2 === "accessor") {
       if (result === void 0) continue;
       if (result === null || typeof result !== "object") throw new TypeError("Object expected");
@@ -37251,7 +37320,7 @@ function __esDecorate(ctor, descriptorIn, decorators, contextIn, initializers, e
       if (_2 = accept(result.init)) initializers.unshift(_2);
     } else if (_2 = accept(result)) {
       if (kind2 === "field") initializers.unshift(_2);
-      else descriptor[key2] = _2;
+      else descriptor[key3] = _2;
     }
   }
   if (target) Object.defineProperty(target, contextIn.name, descriptor);
@@ -38386,7 +38455,7 @@ var require_serializer = __commonJS({
         if (!obj || typeof obj !== "object") {
           return {};
         }
-        return Object.fromEntries(Object.entries(obj).filter(([key2]) => keys.includes(key2)));
+        return Object.fromEntries(Object.entries(obj).filter(([key3]) => keys.includes(key3)));
       }
     };
     exports2.default = Serializer;
@@ -38586,9 +38655,9 @@ var require_phoenix_cjs = __commonJS({
     };
     var __copyProps2 = (to, from, except, desc) => {
       if (from && typeof from === "object" || typeof from === "function") {
-        for (let key2 of __getOwnPropNames2(from))
-          if (!__hasOwnProp2.call(to, key2) && key2 !== except)
-            __defProp2(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc2(from, key2)) || desc.enumerable });
+        for (let key3 of __getOwnPropNames2(from))
+          if (!__hasOwnProp2.call(to, key3) && key3 !== except)
+            __defProp2(to, key3, { get: () => from[key3], enumerable: !(desc = __getOwnPropDesc2(from, key3)) || desc.enumerable });
       }
       return to;
     };
@@ -39174,8 +39243,8 @@ var require_phoenix_cjs = __commonJS({
       static xhrRequest(req, method, endPoint, headers, body, timeout2, ontimeout, callback) {
         req.open(method, endPoint, true);
         req.timeout = timeout2;
-        for (let [key2, value] of Object.entries(headers)) {
-          req.setRequestHeader(key2, value);
+        for (let [key3, value] of Object.entries(headers)) {
+          req.setRequestHeader(key3, value);
         }
         req.onerror = () => callback && callback(null);
         req.onreadystatechange = () => {
@@ -39203,12 +39272,12 @@ var require_phoenix_cjs = __commonJS({
       }
       static serialize(obj, parentKey) {
         let queryStr = [];
-        for (var key2 in obj) {
-          if (!Object.prototype.hasOwnProperty.call(obj, key2)) {
+        for (var key3 in obj) {
+          if (!Object.prototype.hasOwnProperty.call(obj, key3)) {
             continue;
           }
-          let paramKey = parentKey ? `${parentKey}[${key2}]` : key2;
-          let paramVal = obj[key2];
+          let paramKey = parentKey ? `${parentKey}[${key3}]` : key3;
+          let paramVal = obj[key3];
           if (typeof paramVal === "object") {
             queryStr.push(this.serialize(paramVal, paramKey));
           } else {
@@ -39475,28 +39544,28 @@ var require_phoenix_cjs = __commonJS({
         let state = this.clone(currentState);
         let joins = {};
         let leaves = {};
-        this.map(state, (key2, presence) => {
-          if (!newState[key2]) {
-            leaves[key2] = presence;
+        this.map(state, (key3, presence) => {
+          if (!newState[key3]) {
+            leaves[key3] = presence;
           }
         });
-        this.map(newState, (key2, newPresence) => {
-          let currentPresence = state[key2];
+        this.map(newState, (key3, newPresence) => {
+          let currentPresence = state[key3];
           if (currentPresence) {
             let newRefs = newPresence.metas.map((m2) => m2.phx_ref);
             let curRefs = currentPresence.metas.map((m2) => m2.phx_ref);
             let joinedMetas = newPresence.metas.filter((m2) => curRefs.indexOf(m2.phx_ref) < 0);
             let leftMetas = currentPresence.metas.filter((m2) => newRefs.indexOf(m2.phx_ref) < 0);
             if (joinedMetas.length > 0) {
-              joins[key2] = newPresence;
-              joins[key2].metas = joinedMetas;
+              joins[key3] = newPresence;
+              joins[key3].metas = joinedMetas;
             }
             if (leftMetas.length > 0) {
-              leaves[key2] = this.clone(currentPresence);
-              leaves[key2].metas = leftMetas;
+              leaves[key3] = this.clone(currentPresence);
+              leaves[key3].metas = leftMetas;
             }
           } else {
-            joins[key2] = newPresence;
+            joins[key3] = newPresence;
           }
         });
         return this.syncDiff(state, { joins, leaves }, onJoin, onLeave);
@@ -39525,18 +39594,18 @@ var require_phoenix_cjs = __commonJS({
           onLeave = function() {
           };
         }
-        this.map(joins, (key2, newPresence) => {
-          let currentPresence = state[key2];
-          state[key2] = this.clone(newPresence);
+        this.map(joins, (key3, newPresence) => {
+          let currentPresence = state[key3];
+          state[key3] = this.clone(newPresence);
           if (currentPresence) {
-            let joinedRefs = state[key2].metas.map((m2) => m2.phx_ref);
+            let joinedRefs = state[key3].metas.map((m2) => m2.phx_ref);
             let curMetas = currentPresence.metas.filter((m2) => joinedRefs.indexOf(m2.phx_ref) < 0);
-            state[key2].metas.unshift(...curMetas);
+            state[key3].metas.unshift(...curMetas);
           }
-          onJoin(key2, currentPresence, newPresence);
+          onJoin(key3, currentPresence, newPresence);
         });
-        this.map(leaves, (key2, leftPresence) => {
-          let currentPresence = state[key2];
+        this.map(leaves, (key3, leftPresence) => {
+          let currentPresence = state[key3];
           if (!currentPresence) {
             return;
           }
@@ -39544,9 +39613,9 @@ var require_phoenix_cjs = __commonJS({
           currentPresence.metas = currentPresence.metas.filter((p2) => {
             return refsToRemove.indexOf(p2.phx_ref) < 0;
           });
-          onLeave(key2, currentPresence, leftPresence);
+          onLeave(key3, currentPresence, leftPresence);
           if (currentPresence.metas.length === 0) {
-            delete state[key2];
+            delete state[key3];
           }
         });
         return state;
@@ -39562,12 +39631,12 @@ var require_phoenix_cjs = __commonJS({
        */
       static list(presences, chooser) {
         if (!chooser) {
-          chooser = function(key2, pres) {
+          chooser = function(key3, pres) {
             return pres;
           };
         }
-        return this.map(presences, (key2, presence) => {
-          return chooser(key2, presence);
+        return this.map(presences, (key3, presence) => {
+          return chooser(key3, presence);
         });
       }
       // private
@@ -39577,7 +39646,7 @@ var require_phoenix_cjs = __commonJS({
       * @param {(key: string, obj: PresenceState) => T} func
       */
       static map(obj, func) {
-        return Object.getOwnPropertyNames(obj).map((key2) => func(key2, obj[key2]));
+        return Object.getOwnPropertyNames(obj).map((key3) => func(key3, obj[key3]));
       }
       /**
       * @template T
@@ -40029,11 +40098,11 @@ var require_phoenix_cjs = __commonJS({
         this.conn.onmessage = (event) => this.onConnMessage(event);
         this.conn.onclose = (event) => this.onConnClose(event);
       }
-      getSession(key2) {
-        return this.sessionStore && this.sessionStore.getItem(key2);
+      getSession(key3) {
+        return this.sessionStore && this.sessionStore.getItem(key3);
       }
-      storeSession(key2, val) {
-        this.sessionStore && this.sessionStore.setItem(key2, val);
+      storeSession(key3, val) {
+        this.sessionStore && this.sessionStore.setItem(key3, val);
       }
       connectWithFallback(fallbackTransport, fallbackThreshold = 2500) {
         clearTimeout(this.fallbackTimer);
@@ -40244,8 +40313,8 @@ var require_phoenix_cjs = __commonJS({
        *                 `onOpen`, `onClose`, `onError,` and `onMessage`
        */
       off(refs) {
-        for (let key2 in this.stateChangeCallbacks) {
-          this.stateChangeCallbacks[key2] = this.stateChangeCallbacks[key2].filter(([ref]) => {
+        for (let key3 in this.stateChangeCallbacks) {
+          this.stateChangeCallbacks[key3] = this.stateChangeCallbacks[key3].filter(([ref]) => {
             return refs.indexOf(ref) === -1;
           });
         }
@@ -40390,12 +40459,12 @@ var require_presenceAdapter = __commonJS({
       constructor(channel2, opts) {
         const phoenixOptions = phoenixPresenceOptions(opts);
         this.presence = new phoenix_1.Presence(channel2.getChannel(), phoenixOptions);
-        this.presence.onJoin((key2, currentPresence, newPresence) => {
-          const onJoinPayload = _PresenceAdapter.onJoinPayload(key2, currentPresence, newPresence);
+        this.presence.onJoin((key3, currentPresence, newPresence) => {
+          const onJoinPayload = _PresenceAdapter.onJoinPayload(key3, currentPresence, newPresence);
           channel2.getChannel().trigger("presence", onJoinPayload);
         });
-        this.presence.onLeave((key2, currentPresence, leftPresence) => {
-          const onLeavePayload = _PresenceAdapter.onLeavePayload(key2, currentPresence, leftPresence);
+        this.presence.onLeave((key3, currentPresence, leftPresence) => {
+          const onLeavePayload = _PresenceAdapter.onLeavePayload(key3, currentPresence, leftPresence);
           channel2.getChannel().trigger("presence", onLeavePayload);
         });
         this.presence.onSync(() => {
@@ -40430,28 +40499,28 @@ var require_presenceAdapter = __commonJS({
        */
       static transformState(state) {
         state = cloneState(state);
-        return Object.getOwnPropertyNames(state).reduce((newState, key2) => {
-          const presences = state[key2];
-          newState[key2] = transformState(presences);
+        return Object.getOwnPropertyNames(state).reduce((newState, key3) => {
+          const presences = state[key3];
+          newState[key3] = transformState(presences);
           return newState;
         }, {});
       }
-      static onJoinPayload(key2, currentPresence, newPresence) {
+      static onJoinPayload(key3, currentPresence, newPresence) {
         const currentPresences = parseCurrentPresences(currentPresence);
         const newPresences = transformState(newPresence);
         return {
           event: "join",
-          key: key2,
+          key: key3,
           currentPresences,
           newPresences
         };
       }
-      static onLeavePayload(key2, currentPresence, leftPresence) {
+      static onLeavePayload(key3, currentPresence, leftPresence) {
         const currentPresences = parseCurrentPresences(currentPresence);
         const leftPresences = transformState(leftPresence);
         return {
           event: "leave",
-          key: key2,
+          key: key3,
           currentPresences,
           leftPresences
         };
@@ -41491,18 +41560,18 @@ var require_RealtimeClient = __commonJS({
         clear() {
           store.clear();
         },
-        getItem(key2) {
-          return store.has(key2) ? store.get(key2) : null;
+        getItem(key3) {
+          return store.has(key3) ? store.get(key3) : null;
         },
         key(index) {
           var _a2;
           return (_a2 = Array.from(store.keys())[index]) !== null && _a2 !== void 0 ? _a2 : null;
         },
-        removeItem(key2) {
-          store.delete(key2);
+        removeItem(key3) {
+          store.delete(key3);
         },
-        setItem(key2, value) {
-          store.set(key2, String(value));
+        setItem(key3, value) {
+          store.set(key3, String(value));
         }
       };
     }
@@ -42616,14 +42685,14 @@ var require_helpers = __commonJS({
       if (url2.hash && url2.hash[0] === "#") {
         try {
           const hashSearchParams = new URLSearchParams(url2.hash.substring(1));
-          hashSearchParams.forEach((value, key2) => {
-            result[key2] = value;
+          hashSearchParams.forEach((value, key3) => {
+            result[key3] = value;
           });
         } catch (_e2) {
         }
       }
-      url2.searchParams.forEach((value, key2) => {
-        result[key2] = value;
+      url2.searchParams.forEach((value, key3) => {
+        result[key3] = value;
       });
       return result;
     }
@@ -42638,12 +42707,12 @@ var require_helpers = __commonJS({
       return typeof maybeResponse === "object" && maybeResponse !== null && "status" in maybeResponse && "ok" in maybeResponse && "json" in maybeResponse && typeof maybeResponse.json === "function";
     };
     exports2.looksLikeFetchResponse = looksLikeFetchResponse;
-    var setItemAsync = async (storage, key2, data) => {
-      await storage.setItem(key2, JSON.stringify(data));
+    var setItemAsync = async (storage, key3, data) => {
+      await storage.setItem(key3, JSON.stringify(data));
     };
     exports2.setItemAsync = setItemAsync;
-    var getItemAsync = async (storage, key2) => {
-      const value = await storage.getItem(key2);
+    var getItemAsync = async (storage, key3) => {
+      const value = await storage.getItem(key3);
       if (!value) {
         return null;
       }
@@ -42654,8 +42723,8 @@ var require_helpers = __commonJS({
       }
     };
     exports2.getItemAsync = getItemAsync;
-    var removeItemAsync = async (storage, key2) => {
-      await storage.removeItem(key2);
+    var removeItemAsync = async (storage, key3) => {
+      await storage.removeItem(key3);
     };
     exports2.removeItemAsync = removeItemAsync;
     var Deferred = class _Deferred {
@@ -44141,14 +44210,14 @@ var require_local_storage = __commonJS({
     exports2.memoryLocalStorageAdapter = memoryLocalStorageAdapter;
     function memoryLocalStorageAdapter(store = {}) {
       return {
-        getItem: (key2) => {
-          return store[key2] || null;
+        getItem: (key3) => {
+          return store[key3] || null;
         },
-        setItem: (key2, value) => {
-          store[key2] = value;
+        setItem: (key3, value) => {
+          store[key3] = value;
         },
-        removeItem: (key2) => {
-          delete store[key2];
+        removeItem: (key3) => {
+          delete store[key3];
         }
       };
     }
@@ -44893,23 +44962,23 @@ var require_webauthn = __commonJS({
       for (const source of sources) {
         if (!source)
           continue;
-        for (const key2 in source) {
-          const value = source[key2];
+        for (const key3 in source) {
+          const value = source[key3];
           if (value === void 0)
             continue;
           if (Array.isArray(value)) {
-            result[key2] = value;
+            result[key3] = value;
           } else if (isArrayBufferLike(value)) {
-            result[key2] = value;
+            result[key3] = value;
           } else if (isObject2(value)) {
-            const existing = result[key2];
+            const existing = result[key3];
             if (isObject2(existing)) {
-              result[key2] = deepMerge(existing, value);
+              result[key3] = deepMerge(existing, value);
             } else {
-              result[key2] = deepMerge(value);
+              result[key3] = deepMerge(value);
             }
           } else {
-            result[key2] = value;
+            result[key3] = value;
           }
         }
       }
@@ -49638,12 +49707,12 @@ var require_GoTrueClient = __commonJS({
         }
       }
       async fetchJwk(kid, jwks = { keys: [] }) {
-        let jwk = jwks.keys.find((key2) => key2.kid === kid);
+        let jwk = jwks.keys.find((key3) => key3.kid === kid);
         if (jwk) {
           return jwk;
         }
         const now = Date.now();
-        jwk = this.jwks.keys.find((key2) => key2.kid === kid);
+        jwk = this.jwks.keys.find((key3) => key3.kid === kid);
         if (jwk && this.jwks_cached_at + constants_1.JWKS_TTL > now) {
           return jwk;
         }
@@ -49658,7 +49727,7 @@ var require_GoTrueClient = __commonJS({
         }
         this.jwks = data;
         this.jwks_cached_at = now;
-        jwk = data.keys.find((key2) => key2.kid === kid);
+        jwk = data.keys.find((key3) => key3.kid === kid);
         if (!jwk) {
           return null;
         }
@@ -52391,9 +52460,9 @@ var require_lib2 = __commonJS({
     }
     function find(map2, name) {
       name = name.toLowerCase();
-      for (const key2 in map2) {
-        if (key2.toLowerCase() === name) {
-          return key2;
+      for (const key3 in map2) {
+        if (key3.toLowerCase() === name) {
+          return key3;
         }
       }
       return void 0;
@@ -52440,9 +52509,9 @@ var require_lib2 = __commonJS({
               this.append(pair[0], pair[1]);
             }
           } else {
-            for (const key2 of Object.keys(init2)) {
-              const value = init2[key2];
-              this.append(key2, value);
+            for (const key3 of Object.keys(init2)) {
+              const value = init2[key3];
+              this.append(key3, value);
             }
           }
         } else {
@@ -52458,11 +52527,11 @@ var require_lib2 = __commonJS({
       get(name) {
         name = `${name}`;
         validateName(name);
-        const key2 = find(this[MAP], name);
-        if (key2 === void 0) {
+        const key3 = find(this[MAP], name);
+        if (key3 === void 0) {
           return null;
         }
-        return this[MAP][key2].join(", ");
+        return this[MAP][key3].join(", ");
       }
       /**
        * Iterate over all headers
@@ -52495,8 +52564,8 @@ var require_lib2 = __commonJS({
         value = `${value}`;
         validateName(name);
         validateValue(value);
-        const key2 = find(this[MAP], name);
-        this[MAP][key2 !== void 0 ? key2 : name] = [value];
+        const key3 = find(this[MAP], name);
+        this[MAP][key3 !== void 0 ? key3 : name] = [value];
       }
       /**
        * Append a value onto existing header
@@ -52510,9 +52579,9 @@ var require_lib2 = __commonJS({
         value = `${value}`;
         validateName(name);
         validateValue(value);
-        const key2 = find(this[MAP], name);
-        if (key2 !== void 0) {
-          this[MAP][key2].push(value);
+        const key3 = find(this[MAP], name);
+        if (key3 !== void 0) {
+          this[MAP][key3].push(value);
         } else {
           this[MAP][name] = [value];
         }
@@ -52537,9 +52606,9 @@ var require_lib2 = __commonJS({
       delete(name) {
         name = `${name}`;
         validateName(name);
-        const key2 = find(this[MAP], name);
-        if (key2 !== void 0) {
-          delete this[MAP][key2];
+        const key3 = find(this[MAP], name);
+        if (key3 !== void 0) {
+          delete this[MAP][key3];
         }
       }
       /**
@@ -55700,8 +55769,8 @@ var require_agent = __commonJS({
     module2.exports = Agent;
     function inspect2(obj) {
       const res = {};
-      for (const key2 in obj) {
-        res[key2] = obj[key2].length;
+      for (const key3 in obj) {
+        res[key3] = obj[key3].length;
       }
       return res;
     }
@@ -55815,9 +55884,9 @@ var require_event_target_shim = __commonJS({
       Object.defineProperty(this, "isTrusted", { value: false, enumerable: true });
       const keys = Object.keys(event);
       for (let i2 = 0; i2 < keys.length; ++i2) {
-        const key2 = keys[i2];
-        if (!(key2 in this)) {
-          Object.defineProperty(this, key2, defineRedirectDescriptor(key2));
+        const key3 = keys[i2];
+        if (!(key3 in this)) {
+          Object.defineProperty(this, key3, defineRedirectDescriptor(key3));
         }
       }
     }
@@ -56011,23 +56080,23 @@ var require_event_target_shim = __commonJS({
       Object.setPrototypeOf(Event.prototype, window.Event.prototype);
       wrappers.set(window.Event.prototype, Event);
     }
-    function defineRedirectDescriptor(key2) {
+    function defineRedirectDescriptor(key3) {
       return {
         get() {
-          return pd(this).event[key2];
+          return pd(this).event[key3];
         },
         set(value) {
-          pd(this).event[key2] = value;
+          pd(this).event[key3] = value;
         },
         configurable: true,
         enumerable: true
       };
     }
-    function defineCallDescriptor(key2) {
+    function defineCallDescriptor(key3) {
       return {
         value() {
           const event = pd(this).event;
-          return event[key2].apply(event, arguments);
+          return event[key3].apply(event, arguments);
         },
         configurable: true,
         enumerable: true
@@ -56045,14 +56114,14 @@ var require_event_target_shim = __commonJS({
         constructor: { value: CustomEvent, configurable: true, writable: true }
       });
       for (let i2 = 0; i2 < keys.length; ++i2) {
-        const key2 = keys[i2];
-        if (!(key2 in BaseEvent.prototype)) {
-          const descriptor = Object.getOwnPropertyDescriptor(proto, key2);
+        const key3 = keys[i2];
+        if (!(key3 in BaseEvent.prototype)) {
+          const descriptor = Object.getOwnPropertyDescriptor(proto, key3);
           const isFunc = typeof descriptor.value === "function";
           Object.defineProperty(
             CustomEvent.prototype,
-            key2,
-            isFunc ? defineCallDescriptor(key2) : defineRedirectDescriptor(key2)
+            key3,
+            isFunc ? defineCallDescriptor(key3) : defineRedirectDescriptor(key3)
           );
         }
       }
@@ -61011,8 +61080,8 @@ function isPlainObject3(value) {
 }
 function mergeCapabilities(base, additional) {
   const result = { ...base };
-  for (const key2 in additional) {
-    const k2 = key2;
+  for (const key3 in additional) {
+    const k2 = key3;
     const addValue = additional[k2];
     if (addValue === void 0)
       continue;
@@ -62556,9 +62625,9 @@ var PostgrestTransformBuilder = class extends PostgrestBuilder {
   * ```
   */
   order(column, { ascending = true, nullsFirst, foreignTable, referencedTable = foreignTable } = {}) {
-    const key2 = referencedTable ? `${referencedTable}.order` : "order";
-    const existingOrder = this.url.searchParams.get(key2);
-    this.url.searchParams.set(key2, `${existingOrder ? `${existingOrder},` : ""}${column}.${ascending ? "asc" : "desc"}${nullsFirst === void 0 ? "" : nullsFirst ? ".nullsfirst" : ".nullslast"}`);
+    const key3 = referencedTable ? `${referencedTable}.order` : "order";
+    const existingOrder = this.url.searchParams.get(key3);
+    this.url.searchParams.set(key3, `${existingOrder ? `${existingOrder},` : ""}${column}.${ascending ? "asc" : "desc"}${nullsFirst === void 0 ? "" : nullsFirst ? ".nullsfirst" : ".nullslast"}`);
     return this;
   }
   /**
@@ -62662,8 +62731,8 @@ var PostgrestTransformBuilder = class extends PostgrestBuilder {
   * ```
   */
   limit(count2, { foreignTable, referencedTable = foreignTable } = {}) {
-    const key2 = typeof referencedTable === "undefined" ? "limit" : `${referencedTable}.limit`;
-    this.url.searchParams.set(key2, `${count2}`);
+    const key3 = typeof referencedTable === "undefined" ? "limit" : `${referencedTable}.limit`;
+    this.url.searchParams.set(key3, `${count2}`);
     return this;
   }
   /**
@@ -64783,8 +64852,8 @@ var PostgrestFilterBuilder = class extends PostgrestTransformBuilder {
   * ```
   */
   or(filters, { foreignTable, referencedTable = foreignTable } = {}) {
-    const key2 = referencedTable ? `${referencedTable}.or` : "or";
-    this.url.searchParams.append(key2, `(${filters})`);
+    const key3 = referencedTable ? `${referencedTable}.or` : "or";
+    this.url.searchParams.append(key3, `(${filters})`);
     return this;
   }
   /**
@@ -66805,9 +66874,9 @@ var IcebergError = class extends Error {
 function buildUrl(baseUrl, path30, query) {
   const url2 = new URL(path30, baseUrl);
   if (query) {
-    for (const [key2, value] of Object.entries(query)) {
+    for (const [key3, value] of Object.entries(query)) {
       if (value !== void 0) {
-        url2.searchParams.set(key2, value);
+        url2.searchParams.set(key3, value);
       }
     }
   }
@@ -67399,13 +67468,13 @@ var StorageUnknownError = class extends StorageError {
 function setHeader(headers, name, value) {
   const result = _objectSpread22({}, headers);
   const nameLower = name.toLowerCase();
-  for (const key2 of Object.keys(result)) if (key2.toLowerCase() === nameLower) delete result[key2];
+  for (const key3 of Object.keys(result)) if (key3.toLowerCase() === nameLower) delete result[key3];
   result[nameLower] = value;
   return result;
 }
 function normalizeHeaders(headers) {
   const result = {};
-  for (const [key2, value] of Object.entries(headers)) result[key2.toLowerCase()] = value;
+  for (const [key3, value] of Object.entries(headers)) result[key3.toLowerCase()] = value;
   return result;
 }
 var resolveFetch = (customFetch) => {
@@ -67421,8 +67490,8 @@ var recursiveToCamel = (item) => {
   if (Array.isArray(item)) return item.map((el) => recursiveToCamel(el));
   else if (typeof item === "function" || item !== Object(item)) return item;
   const result = {};
-  Object.entries(item).forEach(([key2, value]) => {
-    const newKey = key2.replace(/([-_][a-z])/gi, (c2) => c2.toUpperCase().replace(/[-_]/g, ""));
+  Object.entries(item).forEach(([key3, value]) => {
+    const newKey = key3.replace(/([-_][a-z])/gi, (c2) => c2.toUpperCase().replace(/[-_]/g, ""));
     result[newKey] = recursiveToCamel(value);
   });
   return result;
@@ -67472,7 +67541,7 @@ var _getRequestParams = (method, options2, parameters, body) => {
     var _contentType;
     const headers = (options2 === null || options2 === void 0 ? void 0 : options2.headers) || {};
     let contentType;
-    for (const [key2, value] of Object.entries(headers)) if (key2.toLowerCase() === "content-type") contentType = value;
+    for (const [key3, value] of Object.entries(headers)) if (key3.toLowerCase() === "content-type") contentType = value;
     params.headers = setHeader(headers, "Content-Type", (_contentType = contentType) !== null && _contentType !== void 0 ? _contentType : "application/json");
     params.body = JSON.stringify(body);
   } else params.body = body;
@@ -67709,7 +67778,7 @@ var StorageFileApi = class extends BaseApiClient {
         if (metadata) headers["x-metadata"] = _this.toBase64(_this.encodeMetadata(metadata));
         if ((typeof ReadableStream !== "undefined" && body instanceof ReadableStream || body && typeof body === "object" && "pipe" in body && typeof body.pipe === "function") && !options2.duplex) options2.duplex = "half";
       }
-      if (fileOptions === null || fileOptions === void 0 ? void 0 : fileOptions.headers) for (const [key2, value] of Object.entries(fileOptions.headers)) headers = setHeader(headers, key2, value);
+      if (fileOptions === null || fileOptions === void 0 ? void 0 : fileOptions.headers) for (const [key3, value] of Object.entries(fileOptions.headers)) headers = setHeader(headers, key3, value);
       const cleanPath = _this._removeEmptyFolders(path30);
       const _path = _this._getFinalPath(cleanPath);
       const data = await (method == "PUT" ? put : post)(_this.fetch, `${_this.url}/object/${_path}`, body, _objectSpread22({ headers }, (options2 === null || options2 === void 0 ? void 0 : options2.duplex) ? { duplex: options2.duplex } : {}));
@@ -67840,7 +67909,7 @@ var StorageFileApi = class extends BaseApiClient {
         if (metadata) headers["x-metadata"] = _this3.toBase64(_this3.encodeMetadata(metadata));
         if ((typeof ReadableStream !== "undefined" && body instanceof ReadableStream || body && typeof body === "object" && "pipe" in body && typeof body.pipe === "function") && !options2.duplex) options2.duplex = "half";
       }
-      if (fileOptions === null || fileOptions === void 0 ? void 0 : fileOptions.headers) for (const [key2, value] of Object.entries(fileOptions.headers)) headers = setHeader(headers, key2, value);
+      if (fileOptions === null || fileOptions === void 0 ? void 0 : fileOptions.headers) for (const [key3, value] of Object.entries(fileOptions.headers)) headers = setHeader(headers, key3, value);
       return {
         path: cleanPath,
         fullPath: (await put(_this3.fetch, url2.toString(), body, _objectSpread22({ headers }, (options2 === null || options2 === void 0 ? void 0 : options2.duplex) ? { duplex: options2.duplex } : {}))).Key
@@ -70472,7 +70541,7 @@ var SupabaseClient = class {
       fetch: fetch$1,
       lockAcquireTimeout,
       skipAutoInitialize,
-      hasCustomAuthorizationHeader: Object.keys(this.headers).some((key2) => key2.toLowerCase() === "authorization")
+      hasCustomAuthorizationHeader: Object.keys(this.headers).some((key3) => key3.toLowerCase() === "authorization")
     });
   }
   _initRealtimeClient(options2) {
@@ -70606,8 +70675,8 @@ var array_prefix_generators = {
     return String(prefix) + "[]";
   },
   comma: "comma",
-  indices(prefix, key2) {
-    return String(prefix) + "[" + key2 + "]";
+  indices(prefix, key3) {
+    return String(prefix) + "[" + key3 + "]";
   },
   repeat(prefix) {
     return String(prefix);
@@ -70717,15 +70786,15 @@ function inner_stringify(object6, prefix, generateArrayPrefix, commaRoundTrip, a
     return adjusted_prefix + "[]";
   }
   for (let j2 = 0; j2 < obj_keys.length; ++j2) {
-    const key2 = obj_keys[j2];
+    const key3 = obj_keys[j2];
     const value = (
       // @ts-ignore
-      typeof key2 === "object" && typeof key2.value !== "undefined" ? key2.value : obj[key2]
+      typeof key3 === "object" && typeof key3.value !== "undefined" ? key3.value : obj[key3]
     );
     if (skipNulls && value === null) {
       continue;
     }
-    const encoded_key = allowDots && encodeDotInKeys ? key2.replace(/\./g, "%2E") : key2;
+    const encoded_key = allowDots && encodeDotInKeys ? key3.replace(/\./g, "%2E") : key3;
     const key_prefix = is_array2(obj) ? typeof generateArrayPrefix === "function" ? generateArrayPrefix(adjusted_prefix, encoded_key) : adjusted_prefix : adjusted_prefix + (allowDots ? "." + encoded_key : "[" + encoded_key + "]");
     sideChannel.set(object6, step);
     const valueSideChannel = /* @__PURE__ */ new WeakMap();
@@ -70842,13 +70911,13 @@ function stringify(object6, opts = {}) {
   }
   const sideChannel = /* @__PURE__ */ new WeakMap();
   for (let i2 = 0; i2 < obj_keys.length; ++i2) {
-    const key2 = obj_keys[i2];
-    if (options2.skipNulls && obj[key2] === null) {
+    const key3 = obj_keys[i2];
+    if (options2.skipNulls && obj[key3] === null) {
       continue;
     }
     push_to_array(keys, inner_stringify(
-      obj[key2],
-      key2,
+      obj[key3],
+      key3,
       // @ts-expect-error
       generateArrayPrefix,
       commaRoundTrip,
@@ -71001,8 +71070,8 @@ var FormData3 = class {
     __classPrivateFieldGet4(this, _FormData_entries, "f").delete(String(name));
   }
   *keys() {
-    for (const key2 of __classPrivateFieldGet4(this, _FormData_entries, "f").keys()) {
-      yield key2;
+    for (const key3 of __classPrivateFieldGet4(this, _FormData_entries, "f").keys()) {
+      yield key3;
     }
   }
   *entries() {
@@ -71871,24 +71940,24 @@ var multipartFormRequestOptions = async (opts) => {
 };
 var createForm = async (body) => {
   const form = new FormData2();
-  await Promise.all(Object.entries(body || {}).map(([key2, value]) => addFormValue(form, key2, value)));
+  await Promise.all(Object.entries(body || {}).map(([key3, value]) => addFormValue(form, key3, value)));
   return form;
 };
-var addFormValue = async (form, key2, value) => {
+var addFormValue = async (form, key3, value) => {
   if (value === void 0)
     return;
   if (value == null) {
-    throw new TypeError(`Received null for "${key2}"; to pass null in FormData, you must use the string 'null'`);
+    throw new TypeError(`Received null for "${key3}"; to pass null in FormData, you must use the string 'null'`);
   }
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-    form.append(key2, String(value));
+    form.append(key3, String(value));
   } else if (isUploadable(value)) {
     const file3 = await toFile(value);
-    form.append(key2, file3);
+    form.append(key3, file3);
   } else if (Array.isArray(value)) {
-    await Promise.all(value.map((entry2) => addFormValue(form, key2 + "[]", entry2)));
+    await Promise.all(value.map((entry2) => addFormValue(form, key3 + "[]", entry2)));
   } else if (typeof value === "object") {
-    await Promise.all(Object.entries(value).map(([name, prop]) => addFormValue(form, `${key2}[${name}]`, prop)));
+    await Promise.all(Object.entries(value).map(([name, prop]) => addFormValue(form, `${key3}[${name}]`, prop)));
   } else {
     throw new TypeError(`Invalid value given to form, expected a string, number, boolean, object, Array, File or Blob but got ${value} instead`);
   }
@@ -72221,12 +72290,12 @@ var APIClient = class {
     return url2.toString();
   }
   stringifyQuery(query) {
-    return Object.entries(query).filter(([_2, value]) => typeof value !== "undefined").map(([key2, value]) => {
+    return Object.entries(query).filter(([_2, value]) => typeof value !== "undefined").map(([key3, value]) => {
       if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-        return `${encodeURIComponent(key2)}=${encodeURIComponent(value)}`;
+        return `${encodeURIComponent(key3)}=${encodeURIComponent(value)}`;
       }
       if (value === null) {
-        return `${encodeURIComponent(key2)}=`;
+        return `${encodeURIComponent(key3)}=`;
       }
       throw new OpenAIError(`Cannot stringify type ${typeof value}; Expected string, number, boolean, or null. If you need to pass nested query parameters, you can manually encode them, e.g. { query: { 'foo[key1]': value1, 'foo[key2]': value2 } }, and please open a GitHub issue requesting better support for your use case.`);
     }).join("&");
@@ -72327,8 +72396,8 @@ var AbstractPage = class {
       nextOptions.query = { ...nextOptions.query, ...nextInfo.params };
     } else if ("url" in nextInfo) {
       const params = [...Object.entries(nextOptions.query || {}), ...nextInfo.url.searchParams.entries()];
-      for (const [key2, value] of params) {
-        nextInfo.url.searchParams.set(key2, value);
+      for (const [key3, value] of params) {
+        nextInfo.url.searchParams.set(key3, value);
       }
       nextOptions.query = void 0;
       nextOptions.path = nextInfo.url.toString();
@@ -72375,8 +72444,8 @@ var createResponseHeaders = (headers) => {
     headers.entries()
   ), {
     get(target, name) {
-      const key2 = name.toString();
-      return target[key2.toLowerCase()] || target[key2];
+      const key3 = name.toString();
+      return target[key3.toLowerCase()] || target[key3];
     }
   });
 };
@@ -72463,13 +72532,13 @@ function getBrowserInfo() {
     { key: "firefox", pattern: /Firefox(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/ },
     { key: "safari", pattern: /(?:Version\W+(\d+)\.(\d+)(?:\.(\d+))?)?(?:\W+Mobile\S*)?\W+Safari/ }
   ];
-  for (const { key: key2, pattern } of browserPatterns) {
+  for (const { key: key3, pattern } of browserPatterns) {
     const match = pattern.exec(navigator.userAgent);
     if (match) {
       const major = match[1] || 0;
       const minor = match[2] || 0;
       const patch = match[3] || 0;
-      return { browser: key2, version: `${major}.${minor}.${patch}` };
+      return { browser: key3, version: `${major}.${minor}.${patch}` };
     }
   }
   return null;
@@ -72559,8 +72628,8 @@ function isEmptyObj(obj) {
     return false;
   return true;
 }
-function hasOwn(obj, key2) {
-  return Object.prototype.hasOwnProperty.call(obj, key2);
+function hasOwn(obj, key3) {
+  return Object.prototype.hasOwnProperty.call(obj, key3);
 }
 function applyHeadersMut(targetHeaders, newHeaders) {
   for (const k2 in newHeaders) {
@@ -72627,15 +72696,15 @@ var getHeader = (headers, header) => {
   const lowerCasedHeader = header.toLowerCase();
   if (isHeadersProtocol(headers)) {
     const intercapsHeader = header[0]?.toUpperCase() + header.substring(1).replace(/([^\w])(\w)/g, (_m, g1, g2) => g1 + g2.toUpperCase());
-    for (const key2 of [header, lowerCasedHeader, header.toUpperCase(), intercapsHeader]) {
-      const value = headers.get(key2);
+    for (const key3 of [header, lowerCasedHeader, header.toUpperCase(), intercapsHeader]) {
+      const value = headers.get(key3);
       if (value) {
         return value;
       }
     }
   }
-  for (const [key2, value] of Object.entries(headers)) {
-    if (key2.toLowerCase() === lowerCasedHeader) {
+  for (const [key3, value] of Object.entries(headers)) {
+    if (key3.toLowerCase() === lowerCasedHeader) {
       if (Array.isArray(value)) {
         if (value.length <= 1)
           return value[0];
@@ -73346,18 +73415,18 @@ var AssistantStream = class _AssistantStream extends EventStream {
     return this._addRun(__classPrivateFieldGet10(this, _AssistantStream_instances, "m", _AssistantStream_endRequest).call(this));
   }
   static accumulateDelta(acc, delta) {
-    for (const [key2, deltaValue] of Object.entries(delta)) {
-      if (!acc.hasOwnProperty(key2)) {
-        acc[key2] = deltaValue;
+    for (const [key3, deltaValue] of Object.entries(delta)) {
+      if (!acc.hasOwnProperty(key3)) {
+        acc[key3] = deltaValue;
         continue;
       }
-      let accValue = acc[key2];
+      let accValue = acc[key3];
       if (accValue === null || accValue === void 0) {
-        acc[key2] = deltaValue;
+        acc[key3] = deltaValue;
         continue;
       }
-      if (key2 === "index" || key2 === "type") {
-        acc[key2] = deltaValue;
+      if (key3 === "index" || key3 === "type") {
+        acc[key3] = deltaValue;
         continue;
       }
       if (typeof accValue === "string" && typeof deltaValue === "string") {
@@ -73392,9 +73461,9 @@ var AssistantStream = class _AssistantStream extends EventStream {
         }
         continue;
       } else {
-        throw Error(`Unhandled record type: ${key2}, deltaValue: ${deltaValue}, accValue: ${accValue}`);
+        throw Error(`Unhandled record type: ${key3}, deltaValue: ${deltaValue}, accValue: ${accValue}`);
       }
-      acc[key2] = accValue;
+      acc[key3] = accValue;
     }
     return acc;
   }
@@ -74347,12 +74416,12 @@ var _parseJSON = (jsonString, allow) => {
         skipBlank();
         if (index >= length && Allow.OBJ & allow)
           return obj;
-        const key2 = parseStr();
+        const key3 = parseStr();
         skipBlank();
         index++;
         try {
           const value = parseAny();
-          Object.defineProperty(obj, key2, { value, writable: true, enumerable: true, configurable: true });
+          Object.defineProperty(obj, key3, { value, writable: true, enumerable: true, configurable: true });
         } catch (e2) {
           if (Allow.OBJ & allow)
             return obj;
@@ -77400,7 +77469,7 @@ var BytePairEncodingCore = class {
     });
     this.bytePairNonUtfSortedEncoder = binaryLookup.sort((a2, b2) => compareUint8Arrays(a2[0], b2[0]));
     this.specialTokensEncoder = specialTokensEncoder ?? /* @__PURE__ */ new Map();
-    this.specialTokensDecoder = specialTokensEncoder ? new Map([...specialTokensEncoder].map(([key2, value]) => [value, key2])) : /* @__PURE__ */ new Map();
+    this.specialTokensDecoder = specialTokensEncoder ? new Map([...specialTokensEncoder].map(([key3, value]) => [value, key3])) : /* @__PURE__ */ new Map();
     this.tokenSplitRegex = tokenSplitRegex;
     const escapedSpecialTokens = [...this.specialTokensEncoder.keys()].map(escapeRegExp2);
     const allSpecialTokensRegex = escapedSpecialTokens.join("|");
@@ -77560,50 +77629,50 @@ var BytePairEncodingCore = class {
       }
     }
   }
-  getBpeRankFromString(key2) {
-    return this.bytePairStringRankEncoder.get(key2);
+  getBpeRankFromString(key3) {
+    return this.bytePairStringRankEncoder.get(key3);
   }
-  getBpeRankFromStringOrThrow(key2) {
-    const value = this.getBpeRankFromString(key2);
+  getBpeRankFromStringOrThrow(key3) {
+    const value = this.getBpeRankFromString(key3);
     if (value === void 0) {
-      throw new Error(`The byte-pair encoding does not contain a value for: ${key2}`);
+      throw new Error(`The byte-pair encoding does not contain a value for: ${key3}`);
     }
     return value;
   }
-  getBpeRankFromBytes(key2) {
-    const keyAsString = tryConvertToString(key2);
+  getBpeRankFromBytes(key3) {
+    const keyAsString = tryConvertToString(key3);
     if (keyAsString !== void 0) {
       return this.getBpeRankFromString(keyAsString);
     }
-    const index = this.binarySearch(key2);
+    const index = this.binarySearch(key3);
     if (index !== -1) {
       return this.bytePairNonUtfSortedEncoder[index][1];
     }
     return void 0;
   }
-  getBpeRankFromBytesOrThrow(key2) {
-    const value = this.getBpeRankFromBytes(key2);
+  getBpeRankFromBytesOrThrow(key3) {
+    const value = this.getBpeRankFromBytes(key3);
     if (value === void 0) {
-      throw new Error(`The byte-pair encoding does not contain a value for: ${key2.toString()}`);
+      throw new Error(`The byte-pair encoding does not contain a value for: ${key3.toString()}`);
     }
     return value;
   }
   // Binary search on the binary keys
-  binarySearch(key2) {
+  binarySearch(key3) {
     let low = 0;
     let high = this.bytePairNonUtfSortedEncoder.length - 1;
     while (low <= high) {
       const mid = low + high >>> 1;
       const midKey = this.bytePairNonUtfSortedEncoder[mid][0];
       let cmp = 0;
-      const maxLength = Math.min(midKey.length, key2.length);
+      const maxLength = Math.min(midKey.length, key3.length);
       for (let i2 = 0; i2 < maxLength; i2++) {
-        cmp = midKey[i2] - key2[i2];
+        cmp = midKey[i2] - key3[i2];
         if (cmp !== 0)
           break;
       }
       if (cmp === 0) {
-        cmp = midKey.length - key2.length;
+        cmp = midKey.length - key3.length;
       }
       if (cmp === 0) {
         return mid;
@@ -77645,14 +77714,14 @@ var BytePairEncodingCore = class {
     }
     return this.specialTokensDecoder.get(tokenRank);
   }
-  addToMergeCache(key2, value) {
+  addToMergeCache(key3, value) {
     if (!this.mergeCache)
       return;
     if (this.mergeCache.size >= this.mergeCacheSize) {
       const firstKey = this.mergeCache.keys().next().value;
       this.mergeCache.delete(firstKey);
     }
-    this.mergeCache.set(key2, value);
+    this.mergeCache.set(key3, value);
   }
   bytePairEncode(input) {
     if (input.length === 1 && isAscii(input.codePointAt(0))) {
@@ -77676,8 +77745,8 @@ var BytePairEncodingCore = class {
       if (pairEnd === void 0) {
         return Number.POSITIVE_INFINITY;
       }
-      const key2 = piece.subarray(pairStart, pairEnd);
-      const rank = this.getBpeRankFromBytes(key2);
+      const key3 = piece.subarray(pairStart, pairEnd);
+      const rank = this.getBpeRankFromBytes(key3);
       return rank ?? Number.POSITIVE_INFINITY;
     };
     for (let i2 = 0; i2 <= piece.length; i2++) {
@@ -78624,8 +78693,8 @@ var DEFAULT_ROUTE = { endpoint: "default" };
 var client = null;
 var endpointClient = null;
 function getClient() {
-  const key2 = process.env.OPENAI_API_KEY;
-  const route = key2 ? embeddingRoute(key2) : DEFAULT_ROUTE;
+  const key3 = process.env.OPENAI_API_KEY;
+  const route = key3 ? embeddingRoute(key3) : DEFAULT_ROUTE;
   if (route.endpoint === "configured") {
     const id4 = `${route.url}
 ${route.apiKey}`;
@@ -78633,8 +78702,8 @@ ${route.apiKey}`;
     return { client: endpointClient.client, route };
   }
   if (!client) {
-    if (!key2) throw new Error("OPENAI_API_KEY not set");
-    client = new openai_default({ apiKey: key2 });
+    if (!key3) throw new Error("OPENAI_API_KEY not set");
+    client = new openai_default({ apiKey: key3 });
   }
   return { client, route };
 }
@@ -78695,24 +78764,24 @@ var QueryEmbeddingCache = class {
   get inFlight() {
     return this.flights.size;
   }
-  async get(key2, load, options2) {
+  async get(key3, load, options2) {
     if (options2.signal?.aborted) throw options2.signal.reason ?? timeout();
     if (options2.deadlineAt <= this.now()) throw timeout();
-    const cached3 = this.completed.get(key2);
+    const cached3 = this.completed.get(key3);
     if (cached3 && cached3.expires > this.now()) {
-      this.completed.delete(key2);
-      this.completed.set(key2, cached3);
+      this.completed.delete(key3);
+      this.completed.set(key3, cached3);
       options2.onCache?.("hit");
       return [...cached3.vector];
     }
-    if (cached3) this.completed.delete(key2);
-    let flight = this.flights.get(key2);
+    if (cached3) this.completed.delete(key3);
+    let flight = this.flights.get(key3);
     options2.onCache?.(flight ? "join" : "miss");
     if (!flight) {
       const controller = new AbortController();
       const waiters = /* @__PURE__ */ new Set();
       const created = { controller, waiters, promise: Promise.resolve([]) };
-      this.flights.set(key2, created);
+      this.flights.set(key3, created);
       created.promise = Promise.resolve().then(() => {
         if (controller.signal.aborted) throw controller.signal.reason ?? timeout();
         return load(
@@ -78723,7 +78792,7 @@ var QueryEmbeddingCache = class {
         if (!vector.length || vector.some((n2) => !Number.isFinite(n2))) {
           throw new Error("Invalid query embedding vector");
         }
-        if (!controller.signal.aborted && this.flights.get(key2) === created) {
+        if (!controller.signal.aborted && this.flights.get(key3) === created) {
           const now = this.now();
           for (const [k2, entry2] of this.completed) {
             if (entry2.expires <= now) this.completed.delete(k2);
@@ -78733,14 +78802,14 @@ var QueryEmbeddingCache = class {
             this.completed.delete(this.completed.keys().next().value);
           }
           if (limit2 > 0)
-            this.completed.set(key2, {
+            this.completed.set(key3, {
               vector: [...vector],
               expires: now + (this.options.ttlMs ?? 3e5)
             });
         }
         return vector;
       }).finally(() => {
-        if (this.flights.get(key2) === created) this.flights.delete(key2);
+        if (this.flights.get(key3) === created) this.flights.delete(key3);
       });
       flight = created;
     }
@@ -78756,7 +78825,7 @@ var QueryEmbeddingCache = class {
         options2.signal?.removeEventListener("abort", abort);
         current.waiters.delete(waiter);
         if (current.waiters.size === 0) {
-          if (this.flights.get(key2) === current) this.flights.delete(key2);
+          if (this.flights.get(key3) === current) this.flights.delete(key3);
           current.controller.abort(timeout());
         }
         if (error40) reject(error40);
@@ -82171,15 +82240,15 @@ var RESTORABLE_STATUSES = /* @__PURE__ */ new Set([
   "applied"
 ]);
 function statusBeforeRetirement(meta) {
-  const recorded = (key2) => {
-    const value = meta[key2];
+  const recorded = (key3) => {
+    const value = meta[key3];
     return typeof value === "string" && RESTORABLE_STATUSES.has(value) ? value : null;
   };
   const reason = meta.superseded_reason;
   const own = meta.status === "archived" ? "archived_from" : typeof reason === "string" && reason.startsWith("corrected") ? "prior_status_snapshot" : SUPERSEDED_FROM_KEY;
   const from = recorded(own);
   if (from) return from;
-  const beneath = RETIRED_FROM_KEYS.filter((key2) => key2 !== own).map(recorded).filter((status) => status !== null);
+  const beneath = RETIRED_FROM_KEYS.filter((key3) => key3 !== own).map(recorded).filter((status) => status !== null);
   if (beneath.length > 0) return beneath.find((status) => status !== "active") ?? "active";
   if (meta.sensitive_hold === true || meta.directive_hold === true || meta[TASK_HOLD_KEY] === true) {
     return "proposed";
@@ -82698,8 +82767,8 @@ var NoiseSweepArgs = external_exports.object({
 init_dist();
 var RETRACTED = /* @__PURE__ */ new Set(["rejected", "superseded", "expired", "archived", "merged"]);
 async function researchSourceFreshness(ctx, doc, now = () => (/* @__PURE__ */ new Date()).toISOString()) {
-  const key2 = "document";
-  return (await researchSourceFreshnessBatch(ctx, [{ ...doc, id: key2 }], now)).get(key2) ?? null;
+  const key3 = "document";
+  return (await researchSourceFreshnessBatch(ctx, [{ ...doc, id: key3 }], now)).get(key3) ?? null;
 }
 var SOURCE_ID_CHUNK = 200;
 function chunks(items, size) {
@@ -82802,11 +82871,11 @@ ${String(link.repo_full_name)}`);
     const states = [];
     const seen = /* @__PURE__ */ new Set();
     for (const source of recorded) {
-      const key2 = `${source.source}
+      const key3 = `${source.source}
 ${source.id}`;
       const group = groupOf(source.source);
-      if (seen.has(key2) || group === null) continue;
-      seen.add(key2);
+      if (seen.has(key3) || group === null) continue;
+      seen.add(key3);
       if (group === "document") {
         const row = documentRows?.get(source.id);
         const version5 = Array.isArray(row?.document_versions) ? row.document_versions[0] : row?.document_versions;
@@ -83052,21 +83121,21 @@ function validateCustomMetadata(custom3) {
   if (keys.length > CUSTOM_MAX_KEYS) {
     issues.push(`too many keys (${keys.length} > ${CUSTOM_MAX_KEYS})`);
   }
-  for (const key2 of keys) {
-    if (!CUSTOM_KEY_RE.test(key2)) {
-      issues.push(`key "${key2}" must match ${CUSTOM_KEY_RE}`);
+  for (const key3 of keys) {
+    if (!CUSTOM_KEY_RE.test(key3)) {
+      issues.push(`key "${key3}" must match ${CUSTOM_KEY_RE}`);
       continue;
     }
-    const value = obj[key2];
+    const value = obj[key3];
     if (!jsonSafe(value)) {
-      issues.push(`key "${key2}" holds a non-JSON-serializable value`);
+      issues.push(`key "${key3}" holds a non-JSON-serializable value`);
       continue;
     }
-    const typed = TYPED_KEYS[key2];
+    const typed = TYPED_KEYS[key3];
     if (typed) {
       const parsed = typed.safeParse(value);
       if (!parsed.success) {
-        issues.push(`key "${key2}": ${parsed.error.issues[0]?.message ?? "invalid shape"}`);
+        issues.push(`key "${key3}": ${parsed.error.issues[0]?.message ?? "invalid shape"}`);
       }
     }
   }
@@ -83134,8 +83203,8 @@ var MetadataFilterSchema = external_exports.record(
 function matchesCustomFilter(custom3, filter) {
   if (custom3 === null || typeof custom3 !== "object" || Array.isArray(custom3)) return false;
   const obj = custom3;
-  for (const [key2, condition] of Object.entries(filter)) {
-    const value = obj[key2];
+  for (const [key3, condition] of Object.entries(filter)) {
+    const value = obj[key3];
     const candidates = typeof condition === "object" && condition !== null && "in" in condition ? condition.in : [condition];
     const hit = candidates.some(
       (c2) => Array.isArray(value) ? value.includes(c2) : value === c2
@@ -83337,7 +83406,7 @@ var LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/;
 var MAX_DESCRIPTION = 12e3;
 function parseJiraCreateIssueConfig(config2) {
   const unknown2 = Object.keys(config2).filter(
-    (key2) => key2 !== "jira_project_key" && key2 !== "issue_type"
+    (key3) => key3 !== "jira_project_key" && key3 !== "issue_type"
   );
   if (unknown2.length > 0) {
     throw new Error(`unsupported Jira config field: ${unknown2[0]}`);
@@ -83354,7 +83423,7 @@ function parseJiraCreateIssueConfig(config2) {
 }
 function parseJiraCreateIssueInput(input) {
   const unknown2 = Object.keys(input).filter(
-    (key2) => key2 !== "summary" && key2 !== "description" && key2 !== "labels"
+    (key3) => key3 !== "summary" && key3 !== "description" && key3 !== "labels"
   );
   if (unknown2.length > 0) throw new Error(`unsupported Jira input field: ${unknown2[0]}`);
   const summary = typeof input.summary === "string" ? input.summary.trim() : "";
@@ -83594,7 +83663,7 @@ function parseWorkflowEmailInput(input) {
     "subject",
     "attach_pdf"
   ];
-  if (Object.keys(input).some((key2) => !fields.includes(key2)))
+  if (Object.keys(input).some((key3) => !fields.includes(key3)))
     throw new Error("Only saved result references and explicit email settings are accepted.");
   const uuid10 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (typeof input.run_id !== "string" || !uuid10.test(input.run_id) || typeof input.result_id !== "string" || !uuid10.test(input.result_id) || typeof input.content_hash !== "string" || !/^[a-f0-9]{64}$/.test(input.content_hash))
@@ -84158,8 +84227,8 @@ async function executeAction(args) {
   };
 }
 function hasByokProviderKey(provider, keys) {
-  const key2 = provider === "anthropic" ? keys?.anthropic : provider === "google" ? keys?.gemini : keys?.grok;
-  return typeof key2 === "string" && key2.trim().length > 0;
+  const key3 = provider === "anthropic" ? keys?.anthropic : provider === "google" ? keys?.gemini : keys?.grok;
+  return typeof key3 === "string" && key3.trim().length > 0;
 }
 function nonnegativeNumber(value) {
   if (value == null) return null;
@@ -84285,8 +84354,8 @@ async function dispatch(metadata, input, opts) {
   }
 }
 async function dispatchProviderCall(impl, input, opts) {
-  const key2 = impl.provider === "anthropic" ? opts.providerKeys?.anthropic || (opts.allowPlatformProviderKey ? process4.env.ANTHROPIC_API_KEY : void 0) : impl.provider === "google" ? opts.providerKeys?.gemini || (opts.allowPlatformProviderKey ? process4.env.GEMINI_API_KEY || process4.env.GOOGLE_API_KEY : void 0) : impl.provider === "xai" ? opts.providerKeys?.grok || (opts.allowPlatformProviderKey ? process4.env.GROK_API_KEY || process4.env.XAI_API_KEY : void 0) : void 0;
-  if (!key2)
+  const key3 = impl.provider === "anthropic" ? opts.providerKeys?.anthropic || (opts.allowPlatformProviderKey ? process4.env.ANTHROPIC_API_KEY : void 0) : impl.provider === "google" ? opts.providerKeys?.gemini || (opts.allowPlatformProviderKey ? process4.env.GEMINI_API_KEY || process4.env.GOOGLE_API_KEY : void 0) : impl.provider === "xai" ? opts.providerKeys?.grok || (opts.allowPlatformProviderKey ? process4.env.GROK_API_KEY || process4.env.XAI_API_KEY : void 0) : void 0;
+  if (!key3)
     throw new ActionExecuteError(
       `No authorized ${impl.provider} key is available. Add a key in Settings \u2192 API keys.`,
       "provider_unavailable"
@@ -84295,7 +84364,7 @@ async function dispatchProviderCall(impl, input, opts) {
     const result = await callTextProvider({
       provider: impl.provider,
       model: impl.model,
-      apiKey: key2,
+      apiKey: key3,
       prompt: renderPromptTemplate(impl.prompt_template, input),
       maxOutputTokens: impl.max_output_tokens ?? DEFAULT_MAX_OUTPUT_TOKENS
     });
@@ -84897,7 +84966,7 @@ async function executeDocumentWrite(ctx, args, syncHead, checkpoint) {
       });
       if (!expected || expected !== sid) throw new Error("checkpoint_conflict");
     } else if (!isRawCheckpointSessionId(sid)) throw new Error("checkpoint_conflict");
-    if (syncHead || args.kind !== "memory" || args.task || args.roles || args.metadata?.memory_type !== "working" || Object.keys(args.metadata).some((key2) => !["memory_type", "session_id", "custom"].includes(key2)) || typeof sid !== "string" || !/^[a-z0-9][a-z0-9._:-]{0,255}$/i.test(sid) || args.path !== `sessions/${sid}/working.md` || args.project_id !== projectId || args.scope !== (projectId ? "project" : "team") || (args.document_id ? !args.expected_version : args.document_id !== null || args.expected_version !== 0) || checkpoint && !args.document_id && (checkpoint.expected_version_id !== null || checkpoint.expected_status !== null || checkpoint.expected_metadata_sha256 !== null))
+    if (syncHead || args.kind !== "memory" || args.task || args.roles || args.metadata?.memory_type !== "working" || Object.keys(args.metadata).some((key3) => !["memory_type", "session_id", "custom"].includes(key3)) || typeof sid !== "string" || !/^[a-z0-9][a-z0-9._:-]{0,255}$/i.test(sid) || args.path !== `sessions/${sid}/working.md` || args.project_id !== projectId || args.scope !== (projectId ? "project" : "team") || (args.document_id ? !args.expected_version : args.document_id !== null || args.expected_version !== 0) || checkpoint && !args.document_id && (checkpoint.expected_version_id !== null || checkpoint.expected_status !== null || checkpoint.expected_metadata_sha256 !== null))
       throw new Error("checkpoint_conflict");
   }
   if (args.document_id) {
@@ -84922,7 +84991,7 @@ async function executeDocumentWrite(ctx, args, syncHead, checkpoint) {
       if (!existingMetadata || existingMetadata.memory_type !== "working" || existingMetadata.session_id !== args.metadata?.session_id || existingMetadata.checkpoint_scope !== checkpoint?.checkpoint_scope?.version || !isUsableCheckpointMetadata(existingMetadata) || existing.created_by !== ctx.userId || existing.locked_to_owners !== false || existing.path !== args.path || existing.scope !== args.scope || existing.project_id !== args.project_id || !["draft", "in_review", "approved"].includes(existing.status) || !head2 || !head2.id || head2.id !== existing.current_version_id || head2.author_id !== ctx.userId || head2.document_id !== args.document_id || head2.version_number !== args.expected_version || checkpoint && (head2.id !== checkpoint.expected_version_id || existing.status !== checkpoint.expected_status || await sha256Hex(canonicalJsonStringify(existingMetadata)) !== checkpoint.expected_metadata_sha256))
         throw new Error("checkpoint_conflict");
       if (!checkpoint && args.metadata?.custom !== void 0) {
-        const extras = (custom3) => Object.entries(custom3 ?? {}).filter(([key2]) => !["session_context", "checkpoint_input_ids", "checkpoint_input_source"].includes(key2));
+        const extras = (custom3) => Object.entries(custom3 ?? {}).filter(([key3]) => !["session_context", "checkpoint_input_ids", "checkpoint_input_source"].includes(key3));
         if (canonicalJsonStringify(Object.fromEntries(extras(existingMetadata.custom))) !== canonicalJsonStringify(Object.fromEntries(extras(args.metadata.custom))))
           throw new Error("checkpoint_conflict");
       }
@@ -85275,9 +85344,9 @@ async function labelHits(ctx, hits, rows) {
   if (provenance2.size === 0) return live;
   const labelled = live.map((h2) => ({ ...h2, ...provenance2.get(h2.id) ?? {} }));
   if (!labelled.some((h2) => h2.currency === "sources_changed")) return labelled;
-  const key2 = (h2) => h2.similarity * (h2.currency === "sources_changed" ? SOURCES_CHANGED_RANK_FACTOR : 1);
+  const key3 = (h2) => h2.similarity * (h2.currency === "sources_changed" ? SOURCES_CHANGED_RANK_FACTOR : 1);
   return labelled.map((hit, index) => ({ hit, index })).sort(
-    (a2, b2) => key2(b2.hit) - key2(a2.hit) || Number(a2.hit.currency === "sources_changed") - Number(b2.hit.currency === "sources_changed") || a2.index - b2.index
+    (a2, b2) => key3(b2.hit) - key3(a2.hit) || Number(a2.hit.currency === "sources_changed") - Number(b2.hit.currency === "sources_changed") || a2.index - b2.index
   ).map((entry2) => entry2.hit);
 }
 async function searchRanked(ctx, args, limit2) {
@@ -85881,7 +85950,7 @@ function dataRecord(value, keys) {
     return null;
   const descriptors = Object.getOwnPropertyDescriptors(value);
   if (Reflect.ownKeys(descriptors).length !== keys.length || keys.some(
-    (key2) => !Object.hasOwn(descriptors, key2) || !Object.hasOwn(descriptors[key2], "value")
+    (key3) => !Object.hasOwn(descriptors, key3) || !Object.hasOwn(descriptors[key3], "value")
   ))
     return null;
   return value;
@@ -87238,10 +87307,10 @@ function dedupeConcurrentRows(rows, own) {
     if (meta.project_id !== own.projectId) continue;
     const sessionId = typeof meta.session_id === "string" && meta.session_id ? meta.session_id : null;
     const installId = typeof meta.agent_installation_id === "string" && meta.agent_installation_id ? meta.agent_installation_id : null;
-    const key2 = concurrentKey(sessionId, installId);
-    if (!key2 || isOwn(own, sessionId, installId)) continue;
-    if (!latest.has(key2)) {
-      latest.set(key2, { id: row.id, meta, at: row.created_at, userId: row.user_id ?? null, installId, sessionId });
+    const key3 = concurrentKey(sessionId, installId);
+    if (!key3 || isOwn(own, sessionId, installId)) continue;
+    if (!latest.has(key3)) {
+      latest.set(key3, { id: row.id, meta, at: row.created_at, userId: row.user_id ?? null, installId, sessionId });
     }
   }
   return latest;
@@ -87250,7 +87319,7 @@ function concurrentEntriesFromLatest(latest, own, componentNameById, opts = {}) 
   const now = opts.now ?? Date.now();
   const entries2 = [];
   const byKey = /* @__PURE__ */ new Map();
-  for (const [key2, { id: id4, meta, at: at2, userId, installId, sessionId }] of latest) {
+  for (const [key3, { id: id4, meta, at: at2, userId, installId, sessionId }] of latest) {
     const compId = typeof meta.active_component_id === "string" ? meta.active_component_id : null;
     const component = compId ? componentNameById.get(compId)?.name ?? null : null;
     const task = typeof meta.task === "string" ? meta.task.slice(0, 140) : "";
@@ -87262,13 +87331,13 @@ function concurrentEntriesFromLatest(latest, own, componentNameById, opts = {}) 
       task,
       task_similarity,
       minutes_ago: Math.max(0, Math.round((now - new Date(at2).getTime()) / 6e4)),
-      session_short: (sessionId ?? installId ?? key2).slice(0, 8),
+      session_short: (sessionId ?? installId ?? key3).slice(0, 8),
       agent_kind: typeof meta.agent_kind === "string" ? meta.agent_kind : null,
       agent_name: installId ? opts.names?.get(installId) ?? null : null,
       same_user: sameUser(own, userId, installId)
     };
     entries2.push(entry2);
-    byKey.set(key2, entry2);
+    byKey.set(key3, entry2);
   }
   return { entries: entries2, byKey };
 }
@@ -87278,11 +87347,11 @@ function mergeHeartbeatEntries(lane, rows, own, opts = {}) {
   for (const row of rows) {
     const sessionId = row.host_session_id?.trim() ? row.host_session_id : null;
     const installId = row.agent_installation_id?.trim() ? row.agent_installation_id : null;
-    const key2 = concurrentKey(sessionId, installId);
-    if (!key2 || seen.has(key2) || isOwn(own, sessionId, installId)) continue;
-    seen.add(key2);
+    const key3 = concurrentKey(sessionId, installId);
+    if (!key3 || seen.has(key3) || isOwn(own, sessionId, installId)) continue;
+    seen.add(key3);
     const minutes = Math.max(0, Math.round((now - new Date(row.last_seen_at).getTime()) / 6e4));
-    const existing = lane.byKey.get(key2);
+    const existing = lane.byKey.get(key3);
     if (existing) {
       if (minutes < existing.minutes_ago) existing.minutes_ago = minutes;
       continue;
@@ -87292,13 +87361,13 @@ function mergeHeartbeatEntries(lane, rows, own, opts = {}) {
       component: null,
       task: (row.task_label ?? "").slice(0, 140) || "(working \u2014 no task label)",
       minutes_ago: minutes,
-      session_short: key2.slice(0, 8),
+      session_short: key3.slice(0, 8),
       agent_kind: row.agent_kind,
       agent_name: installId ? opts.names?.get(installId) ?? null : null,
       same_user: sameUser(own, row.user_id, installId)
     };
     lane.entries.push(entry2);
-    lane.byKey.set(key2, entry2);
+    lane.byKey.set(key3, entry2);
   }
   return lane.entries;
 }
@@ -88666,30 +88735,30 @@ function auditOmissionSample(omitted, cap = OMITTED_CANDIDATES_AUDIT_MAX) {
   ];
   const buckets = /* @__PURE__ */ new Map();
   for (const omission of omitted) {
-    const key2 = bucketKey(omission);
-    const bucket = buckets.get(key2);
+    const key3 = bucketKey(omission);
+    const bucket = buckets.get(key3);
     if (bucket) bucket.push(omission);
-    else buckets.set(key2, [omission]);
+    else buckets.set(key3, [omission]);
   }
   const selected = /* @__PURE__ */ new Map();
   let remaining = cap;
-  for (const key2 of bucketOrder) {
-    if (key2 === "below_threshold" || remaining === 0) continue;
-    const first = buckets.get(key2)?.[0];
+  for (const key3 of bucketOrder) {
+    if (key3 === "below_threshold" || remaining === 0) continue;
+    const first = buckets.get(key3)?.[0];
     if (!first) continue;
-    selected.set(key2, [first]);
+    selected.set(key3, [first]);
     remaining--;
   }
-  for (const key2 of bucketOrder) {
+  for (const key3 of bucketOrder) {
     if (remaining === 0) break;
-    const bucket = buckets.get(key2) ?? [];
-    const alreadySelected = selected.get(key2)?.length ?? 0;
+    const bucket = buckets.get(key3) ?? [];
+    const alreadySelected = selected.get(key3)?.length ?? 0;
     const take = bucket.slice(alreadySelected, alreadySelected + remaining);
     if (take.length === 0) continue;
-    selected.set(key2, [...selected.get(key2) ?? [], ...take]);
+    selected.set(key3, [...selected.get(key3) ?? [], ...take]);
     remaining -= take.length;
   }
-  return bucketOrder.flatMap((key2) => selected.get(key2) ?? []).slice(0, cap);
+  return bucketOrder.flatMap((key3) => selected.get(key3) ?? []).slice(0, cap);
 }
 function auditOmissionSampleForUsage(omitted, cap = OMITTED_CANDIDATES_AUDIT_MAX) {
   return auditOmissionSample(omitted, cap).map(
@@ -88971,8 +89040,8 @@ function admissionJudgeRefusal(e2) {
 function createAdmissionJudgeBreaker(now = () => Date.now()) {
   const entries2 = /* @__PURE__ */ new Map();
   return {
-    admit(key2) {
-      const entry2 = entries2.get(key2);
+    admit(key3) {
+      const entry2 = entries2.get(key3);
       if (!entry2 || entry2.openedAt === null) return "call";
       if (!entry2.probing && now() >= entry2.nextProbeAt) {
         entry2.probing = true;
@@ -88982,10 +89051,10 @@ function createAdmissionJudgeBreaker(now = () => Date.now()) {
       return "skip";
     },
     /** An admitted call returned: the key works. */
-    succeeded(key2) {
-      const entry2 = entries2.get(key2);
+    succeeded(key3) {
+      const entry2 = entries2.get(key3);
       if (!entry2) return;
-      entries2.delete(key2);
+      entries2.delete(key3);
       if (entry2.openedAt !== null) {
         console.warn(
           `[resolver] admission judge breaker closed: the judge answered, skipped_calls=${entry2.skipped}`
@@ -88993,9 +89062,9 @@ function createAdmissionJudgeBreaker(now = () => Date.now()) {
       }
     },
     /** An admitted call failed or timed out. */
-    failed(key2, decision, error40) {
+    failed(key3, decision, error40) {
       const refusal = admissionJudgeRefusal(error40);
-      let entry2 = entries2.get(key2);
+      let entry2 = entries2.get(key3);
       if (decision === "probe" && entry2 && entry2.openedAt !== null) {
         entry2.probing = false;
         entry2.nextProbeAt = now() + ADMISSION_JUDGE_BREAKER_OPEN_MS;
@@ -89013,7 +89082,7 @@ function createAdmissionJudgeBreaker(now = () => Date.now()) {
           lastError: null,
           skipped: 0
         };
-        entries2.set(key2, entry2);
+        entries2.set(key3, entry2);
       }
       entry2.failures += 1;
       entry2.lastError = refusal;
@@ -89025,8 +89094,8 @@ function createAdmissionJudgeBreaker(now = () => Date.now()) {
         );
       }
     },
-    snapshot(key2) {
-      const entry2 = entries2.get(key2);
+    snapshot(key3) {
+      const entry2 = entries2.get(key3);
       const openedAt = entry2?.openedAt ?? null;
       return {
         state: openedAt === null ? "closed" : entry2.probing ? "half_open" : "open",
@@ -89252,8 +89321,8 @@ function freshnessAnchor(created_at, meta) {
   const m2 = meta ?? {};
   let best = created_at ?? null;
   let bestMs = best ? Date.parse(best) : Number.NEGATIVE_INFINITY;
-  for (const key2 of ["verified_at", "human_edited_at"]) {
-    const v2 = m2[key2];
+  for (const key3 of ["verified_at", "human_edited_at"]) {
+    const v2 = m2[key3];
     if (typeof v2 !== "string") continue;
     const ms = Date.parse(v2);
     if (Number.isFinite(ms) && ms > bestMs) {
@@ -92977,8 +93046,8 @@ ${body}`;
       )
     );
     for (const [internalId, evidence] of federatedEvidenceByInternalId) {
-      const key2 = `${evidence.provider_id}\0${evidence.id}`;
-      if (admitted.has(key2) || alreadyOmitted.has(key2)) continue;
+      const key3 = `${evidence.provider_id}\0${evidence.id}`;
+      if (admitted.has(key3) || alreadyOmitted.has(key3)) continue;
       const omission = omittedCandidates.find((candidate) => candidate.id === internalId);
       providerContextReceipt.omissions.push({
         subject: {
@@ -96392,11 +96461,11 @@ async function captureSession(ctx, rawArgs) {
       };
     args.transcript = boundLightText(redactLightTranscript(args.transcript), 5500);
     if (!args.session_id) {
-      const digest3 = await crypto.subtle.digest(
+      const digest4 = await crypto.subtle.digest(
         "SHA-256",
         new TextEncoder().encode(args.transcript)
       );
-      args.session_id = "light-" + Array.from(new Uint8Array(digest3), (b2) => b2.toString(16).padStart(2, "0")).join("");
+      args.session_id = "light-" + Array.from(new Uint8Array(digest4), (b2) => b2.toString(16).padStart(2, "0")).join("");
     }
   }
   const base = (ctx.apiBaseUrl || "https://memlin.ai/api/v1").replace(/\/+$/, "");
@@ -97392,11 +97461,11 @@ function assertJsonConfiguration(value, label) {
       for (const value2 of node) visit(value2);
       return;
     }
-    for (const [key2, value2] of Object.entries(node)) {
-      const normalized = key2.toLowerCase().replace(/[^a-z0-9]/g, "");
-      if (forbiddenNormalized.has(normalized) || forbiddenSuffix.test(key2)) {
+    for (const [key3, value2] of Object.entries(node)) {
+      const normalized = key3.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (forbiddenNormalized.has(normalized) || forbiddenSuffix.test(key3)) {
         throw new Error(
-          `${label} must reference secrets through a configured adapter, not key ${key2}`
+          `${label} must reference secrets through a configured adapter, not key ${key3}`
         );
       }
       visit(value2);
@@ -97977,8 +98046,8 @@ async function file2(ctx, raw) {
         query.set("host_kind", args.host.kind);
         query.set("host_id", args.host.id);
       }
-      for (const key2 of ["project_id", "purpose", "limit", "offset"])
-        if (args[key2] !== void 0) query.set(key2, String(args[key2]));
+      for (const key3 of ["project_id", "purpose", "limit", "offset"])
+        if (args[key3] !== void 0) query.set(key3, String(args[key3]));
       return request3(`?${query}`);
     }
     case "get_url":
@@ -98071,12 +98140,12 @@ async function resolvePersonaTask(ctx, raw) {
 function personaProjectReferences(raw) {
   const bundle = external_exports.object({ required_core_status: external_exports.object({ complete: external_exports.literal(true) }) }).passthrough().parse(raw);
   const lanes = ["required_core", "pinned", "session_working", "open_threads", "pack_context", "supporting_skills", "goals", "decisions", "schemas", "memory"];
-  const values = lanes.flatMap((key2) => Array.isArray(bundle[key2]) ? bundle[key2] : []);
+  const values = lanes.flatMap((key3) => Array.isArray(bundle[key3]) ? bundle[key3] : []);
   if (bundle.primary_skill) values.push(bundle.primary_skill);
   const claims2 = bundle.claim_guardrails;
   if (claims2) {
-    for (const key2 of ["approved", "blocked", "competitor_facts"])
-      if (Array.isArray(claims2[key2])) values.push(...claims2[key2]);
+    for (const key3 of ["approved", "blocked", "competitor_facts"])
+      if (Array.isArray(claims2[key3])) values.push(...claims2[key3]);
   }
   const item = external_exports.object({ id: external_exports.string(), citation: external_exports.object({ version_number: external_exports.number().int().positive() }) });
   const refs = values.map((value) => {
@@ -99434,7 +99503,7 @@ function computerIdHeaders() {
 
 // packages/plugin-core/dist/private-mode.js
 import { constants as fsConstants2, promises as fs11 } from "node:fs";
-import { createHash as createHash7, randomUUID as randomUUID8 } from "node:crypto";
+import { createHash as createHash8, randomUUID as randomUUID8 } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
 import { isDeepStrictEqual as isDeepStrictEqual3 } from "node:util";
 import path13 from "node:path";
@@ -99455,10 +99524,10 @@ import os7 from "node:os";
 import path10 from "node:path";
 var INITIAL_CONTEXT_GENERATION = "initial";
 function contextGenerationPath(identity) {
-  const key2 = createHash5("sha256").update(JSON.stringify([identity.cwd, identity.host, identity.session_id ?? null])).digest("hex");
+  const key3 = createHash5("sha256").update(JSON.stringify([identity.cwd, identity.host, identity.session_id ?? null])).digest("hex");
   return path10.join(
     process.env.MEMLIN_CONTEXT_GENERATION_DIR ?? path10.join(os7.homedir(), ".config", "memlin", "context-generations"),
-    `${key2}.json`
+    `${key3}.json`
   );
 }
 function readContextGeneration(identity) {
@@ -99490,12 +99559,12 @@ async function resetContextGeneration(identity) {
   }
   return generation;
 }
-function accessIdentity(key2) {
-  return { cwd: key2, host: "resolve-access-v1" };
+function accessIdentity(key3) {
+  return { cwd: key3, host: "resolve-access-v1" };
 }
 function readResolveAccess(scope) {
   if (!scope.sessionId) return void 0;
-  const key2 = createHash5("sha256").update(JSON.stringify([
+  const key3 = createHash5("sha256").update(JSON.stringify([
     scope.serviceUrl,
     scope.userId,
     scope.accountId,
@@ -99505,7 +99574,7 @@ function readResolveAccess(scope) {
     scope.host,
     scope.cwd
   ])).digest("hex");
-  return { key: key2, generation: readContextGeneration(accessIdentity(key2)) };
+  return { key: key3, generation: readContextGeneration(accessIdentity(key3)) };
 }
 function resolveAccessCurrent(access) {
   return access === void 0 || !!access && /^[a-f0-9]{64}$/.test(access.key) && !!access.generation && contextGenerationMatches(accessIdentity(access.key), access.generation);
@@ -99618,6 +99687,90 @@ async function independentGapSnapshot(identity, host2, file3) {
   return hash([target, records]);
 }
 
+// packages/plugin-core/dist/covered-identities.js
+import { createHash as createHash7 } from "node:crypto";
+var KEY_BYTES = 26;
+var SLOT_BYTES = 4096;
+var OVERLAP = KEY_BYTES + SLOT_BYTES;
+var MAX_IDS = 262144;
+var key2 = /^"(?:(?:u|\\u0075){2})?(?:i|\\u0069)(?:d|\\u0064)"$/;
+var whitespace = (b2) => b2 === 32 || b2 === 9 || b2 === 13 || b2 === 10;
+var digest = (id4) => createHash7("sha256").update(id4).digest("hex");
+function coveredIdentities() {
+  const ids = /* @__PURE__ */ new Set();
+  const decoder2 = new TextDecoder("utf-8", { fatal: true });
+  let uncertain = false;
+  let incomplete = false;
+  let carry = Buffer.alloc(0);
+  let resume = 0;
+  function scan(bytes, start) {
+    incomplete = false;
+    for (let i2 = bytes.indexOf(34, start); i2 >= 0; i2 = bytes.indexOf(34, i2 + 1)) {
+      if (bytes[i2 - 1] !== 100 && bytes[i2 - 1] !== 52) continue;
+      let colon = i2 + 1;
+      while (colon < bytes.length && whitespace(bytes[colon])) colon++;
+      if (colon < bytes.length && bytes[colon] !== 58) continue;
+      const open = bytes.lastIndexOf(34, i2 - 1);
+      if (open < 0 || bytes[open - 1] === 92 || i2 - open >= KEY_BYTES || !key2.test(bytes.toString("latin1", open, i2 + 1))) continue;
+      const limit2 = Math.min(bytes.length, i2 + SLOT_BYTES);
+      if (colon - i2 >= SLOT_BYTES) throw Error();
+      if (colon === bytes.length) return i2;
+      let first = colon + 1;
+      while (first < limit2 && whitespace(bytes[first])) first++;
+      if (first < limit2 && bytes[first] !== 34) {
+        const next = String.fromCharCode(bytes[first]);
+        if (!"-0123456789ntf{[".includes(next)) throw Error();
+        continue;
+      }
+      let last = first;
+      while ((last = bytes.indexOf(34, last + 1)) >= 0 && last < limit2) {
+        let before = last - 1;
+        while (bytes[before] === 92) before--;
+        if ((last - 1 - before) % 2 === 0) break;
+      }
+      if (last < 0 || last >= limit2) {
+        if (bytes.length - i2 >= SLOT_BYTES) throw Error();
+        incomplete = true;
+        return i2;
+      }
+      const value = JSON.parse(decoder2.decode(bytes.subarray(first, last + 1)));
+      if (value) ids.add(digest(value));
+      if (ids.size > MAX_IDS) throw Error();
+      i2 = last;
+    }
+    return bytes.length;
+  }
+  return {
+    consume(chunk) {
+      if (!chunk.length || uncertain) return;
+      try {
+        let bytes = chunk;
+        let start = 0;
+        if (carry.length) {
+          const joined = Buffer.concat([carry, chunk.subarray(0, OVERLAP)]);
+          if (chunk.length <= OVERLAP) {
+            bytes = joined;
+            start = resume;
+          } else {
+            start = scan(joined, resume) - carry.length;
+          }
+        }
+        const next = scan(bytes, start);
+        const keep = Math.max(0, next - KEY_BYTES);
+        carry = Buffer.from(bytes.subarray(keep));
+        resume = next - keep;
+      } catch {
+        uncertain = true;
+        carry = Buffer.alloc(0);
+      }
+    },
+    // Call after the covered range is complete. Uncertain is never absence.
+    possible(id4) {
+      return uncertain || incomplete || ids.has(digest(id4));
+    }
+  };
+}
+
 // packages/plugin-core/dist/private-mode.js
 init_atomic_rename();
 
@@ -99629,13 +99782,13 @@ import os9 from "node:os";
 import crypto4 from "node:crypto";
 init_atomic_rename();
 var STATE_FILE = path12.join(os9.homedir(), ".config", "memlin", "state.json");
-function isPlanPath(key2) {
+function isPlanPath(key3) {
   return /^plans(?:\/|$)/i.test(
-    path12.posix.normalize(key2.replaceAll("\\", "/")).replace(/^\/+/, "")
+    path12.posix.normalize(key3.replaceAll("\\", "/")).replace(/^\/+/, "")
   );
 }
-function validDocumentPath(key2) {
-  return !!key2 && !isPlanPath(key2) && !/[\\:\x00-\x1f]/.test(key2) && key2.split("/").every(
+function validDocumentPath(key3) {
+  return !!key3 && !isPlanPath(key3) && !/[\\:\x00-\x1f]/.test(key3) && key3.split("/").every(
     (part) => !!part && !/[. ]$/.test(part) && !/^(?:\.memlin|\.claude|\.config|\.git|__proto__|prototype|constructor)$/i.test(part) && !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(part)
   );
 }
@@ -99705,9 +99858,9 @@ function validateDocumentIndex(documents, projectId) {
   if (!documents || typeof documents !== "object" || Array.isArray(documents))
     throw new Error("Invalid scoped document state");
   const paths = /* @__PURE__ */ new Set();
-  for (const [key2, row] of Object.entries(documents)) {
-    const folded = key2.normalize("NFC").toLowerCase();
-    if (!validDocumentPath(key2) || paths.has(folded) || !row || typeof row.document_id !== "string" || !row.document_id.trim() || typeof row.version_id !== "string" || row.source_path != null && typeof row.source_path !== "string" || !Number.isSafeInteger(row.version_number) || row.version_number < 1 || !/^[a-f0-9]{64}$/.test(row.content_hash) || !Number.isFinite(Date.parse(row.last_synced_at)) || !["memory", "skill", "schema", "goal"].includes(row.kind) || !["project", "team", "personal"].includes(row.scope) || !projectId && row.scope === "project")
+  for (const [key3, row] of Object.entries(documents)) {
+    const folded = key3.normalize("NFC").toLowerCase();
+    if (!validDocumentPath(key3) || paths.has(folded) || !row || typeof row.document_id !== "string" || !row.document_id.trim() || typeof row.version_id !== "string" || row.source_path != null && typeof row.source_path !== "string" || !Number.isSafeInteger(row.version_number) || row.version_number < 1 || !/^[a-f0-9]{64}$/.test(row.content_hash) || !Number.isFinite(Date.parse(row.last_synced_at)) || !["memory", "skill", "schema", "goal"].includes(row.kind) || !["project", "team", "personal"].includes(row.scope) || !projectId && row.scope === "project")
       throw new Error("Invalid scoped document row");
     paths.add(folded);
   }
@@ -99786,10 +99939,10 @@ async function documentStore(scope, hostKind) {
   const hostRoot = await physicalDirectory(hostDir());
   const home = await fs10.realpath(os9.homedir());
   const physical = path12.join(home, ".config", "memlin", "document-stores", "v1", hash2(hostRoot));
-  const key2 = hash2(
+  const key3 = hash2(
     JSON.stringify([hostRoot, url2.href.replace(/\/+$/, ""), userId, accountId, projectId])
   );
-  const directory = path12.join(physical, key2);
+  const directory = path12.join(physical, key3);
   const root = path12.join(directory, "documents");
   const file3 = path12.join(directory, "state.json");
   let active2 = null;
@@ -99801,7 +99954,7 @@ async function documentStore(scope, hostKind) {
     const raw = await readDocumentFile(file3);
     if (raw === null) return { documents: {} };
     const row = JSON.parse(raw);
-    if (row?.format !== 1 || row.key !== key2) throw new Error("Document sync scope changed");
+    if (row?.format !== 1 || row.key !== key3) throw new Error("Document sync scope changed");
     validateDocumentIndex(row.documents, projectId);
     return { documents: row.documents };
   };
@@ -99821,7 +99974,7 @@ async function documentStore(scope, hostKind) {
           throw new Error("Document state changed during sync");
         const tmp = file3 + "." + crypto4.randomUUID() + ".tmp";
         try {
-          await fs10.writeFile(tmp, JSON.stringify({ format: 1, key: key2, documents: state.documents }), {
+          await fs10.writeFile(tmp, JSON.stringify({ format: 1, key: key3, documents: state.documents }), {
             flag: "wx",
             mode: 384
           });
@@ -99941,8 +100094,8 @@ function getLastResolveForSession(state, sessionId, host2) {
 function boundResolveCache(cache2) {
   const entries2 = Object.entries(cache2);
   if (entries2.length <= MAX_LAST_RESOLVE_SESSIONS) return;
-  entries2.sort(([, a2], [, b2]) => b2.resolved_at - a2.resolved_at).slice(MAX_LAST_RESOLVE_SESSIONS).forEach(([key2]) => {
-    delete cache2[key2];
+  entries2.sort(([, a2], [, b2]) => b2.resolved_at - a2.resolved_at).slice(MAX_LAST_RESOLVE_SESSIONS).forEach(([key3]) => {
+    delete cache2[key3];
   });
 }
 function validResolveTime(entry2) {
@@ -100046,11 +100199,23 @@ function sessionIdFromTranscriptPath(p2) {
 function object5(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : null;
 }
+var sessionFields = ["sessionId", "session_id", "threadId", "thread_id", "conversationId", "conversation_id"];
+function conflictsWithSession(value, sessionId) {
+  const row = object5(value);
+  if (!sessionId || !row) return false;
+  return [row, object5(row.message), object5(row.payload)].some((part) => part && sessionFields.some((key3) => Object.hasOwn(part, key3) && part[key3] !== sessionId));
+}
+function privateContent(part) {
+  return !!(part?.is_private || part?.private || part?.read_only);
+}
+function conflictingOwnerMetadata(part, sessionId) {
+  return !!part && (isDelegatedHook(part) || part.harness_injected || part.source_tool_namespace || part.hook || part.isMeta || part.isCompactSummary || part.isVisibleInTranscriptOnly || part.isSynthetic || part.isAutomated || privateContent(part) || conflictsWithSession(part, sessionId));
+}
 var nativeInputFields = ["step_index", "source", "type", "status", "created_at", "content", "media"];
 var nativeInputMarker = /<\s*(?:\/\s*)?(?:USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)\b/iu;
 function enrichedAntigravityInput(row, line) {
   const fields = Object.keys(row);
-  if (fields.length !== (row.media === void 0 ? 6 : 7) || fields.some((key2, i2) => key2 !== nativeInputFields[i2]) || !Number.isSafeInteger(row.step_index) || row.step_index < 0 || row.status !== "DONE" || typeof row.created_at !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(row.created_at)) return null;
+  if (fields.length !== (row.media === void 0 ? 6 : 7) || fields.some((key3, i2) => key3 !== nativeInputFields[i2]) || !Number.isSafeInteger(row.step_index) || row.step_index < 0 || row.status !== "DONE" || typeof row.created_at !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(row.created_at)) return null;
   const created = Date.parse(row.created_at);
   if (!Number.isFinite(created) || new Date(created).toISOString() !== row.created_at.slice(0, -1) + ".000Z")
     return null;
@@ -100085,7 +100250,7 @@ function antigravityInput(value, line, purpose) {
   if (row.type !== "USER_INPUT" || row.source !== "USER_EXPLICIT" || typeof row.content !== "string" || line.length > 128 * 1024) return null;
   if ("status" in row || "created_at" in row || "media" in row)
     return enrichedAntigravityInput(row, line);
-  if (Object.keys(row).some((key2) => !["type", "source", "content", "step_index"].includes(key2)) || (row.step_index !== void 0 || purpose === "checkpoint") && (!Number.isSafeInteger(row.step_index) || row.step_index < 0)) return null;
+  if (Object.keys(row).some((key3) => !["type", "source", "content", "step_index"].includes(key3)) || (row.step_index !== void 0 || purpose === "checkpoint") && (!Number.isSafeInteger(row.step_index) || row.step_index < 0)) return null;
   const fields = line.match(/"(?:[^"\\]|\\.)*"|:/g)?.filter((part) => part === ":").length;
   if (fields !== Object.keys(row).length) return null;
   const wrapped = (purpose === "prompt" ? /^<USER_REQUEST>([\s\S]+)<\/USER_REQUEST>$/u : /^<USER_REQUEST>\r?\n([\s\S]+)\r?\n<\/USER_REQUEST>$/u).exec(row.content);
@@ -100117,7 +100282,7 @@ function cursorCheckpointTurn(value) {
   if (!query || /<\/?(?:user_query|timestamp)\b/i.test(query)) return null;
   return { role: "user", content: query, ownerEvidence: true, phase: "unknown" };
 }
-function parseTranscriptTurn(value, includeHarnessMarker = false) {
+function parseTranscriptTurn(value, includeHarnessMarker = false, sessionId = null) {
   const row = object5(value);
   if (!row || row.isMeta || row.isCompactSummary || row.isVisibleInTranscriptOnly) return null;
   if (isDelegatedHook(row)) return null;
@@ -100148,7 +100313,8 @@ function parseTranscriptTurn(value, includeHarnessMarker = false) {
   if (message.phase != null && !["commentary", "partial_answer", "final_answer"].includes(message.phase))
     return blocked;
   const metadata = chatMetadata(message);
-  if (metadata === null) return blocked;
+  if (metadata === null || [row, message, metadata].some(privateContent)) return blocked;
+  if (!codex && role2 === "user" && [row, message, metadata].some((part) => conflictingOwnerMetadata(part, sessionId))) return blocked;
   const attribution = metadata?.content_item_metadata;
   if (attribution !== void 0 && (!Array.isArray(attribution) || !Array.isArray(message.content) || attribution.length !== message.content.length))
     return blocked;
@@ -100165,21 +100331,27 @@ function parseTranscriptTurn(value, includeHarnessMarker = false) {
     for (const [index, raw] of message.content.entries()) {
       const part = object5(raw);
       if (!part) continue;
+      const source = object5(attribution?.[index]);
+      const provenance2 = object5(source?.provenance);
+      if ([part, source, provenance2].some(privateContent)) return blocked;
       if (!codex && role2 === "assistant" && part.type === "tool_use") {
         unknown2.push(part);
         continue;
       }
       const textType = codex ? role2 === "user" ? "input_text" : "output_text" : "text";
       if (part.type !== textType || typeof part.text !== "string") continue;
+      if (!codex && role2 === "user") {
+        if (provenance2?.type !== void 0 && provenance2.type !== "user" || [part, source, provenance2].some((item) => conflictingOwnerMetadata(item, sessionId))) return blocked;
+      }
       const text3 = { type: "text", text: part.text };
       if (!codex || role2 === "assistant") {
         unknown2.push(text3);
         continue;
       }
-      const source = object5(attribution?.[index]);
-      const provenance2 = object5(source?.provenance)?.type;
-      if (provenance2 === "user") owned.push(text3);
-      else if ((provenance2 === void 0 || provenance2 === "unknown" || provenance2 === "user_configured") && source?.harness_injected !== true && !source?.source_tool_namespace)
+      if (provenance2?.type === "user") {
+        if ([row, message, metadata, part, source, provenance2].some((item) => conflictingOwnerMetadata(item, sessionId))) return blocked;
+        owned.push(text3);
+      } else if ((provenance2?.type === void 0 || provenance2.type === "unknown" || provenance2.type === "user_configured") && source?.harness_injected !== true && !source?.source_tool_namespace)
         unknown2.push(text3);
     }
     if (codex && role2 === "user") ownerEvidence = owned.length > 0;
@@ -100373,9 +100545,12 @@ async function unchangedTranscript(handle, transcriptPath, before) {
 function sameTranscript(before, stat) {
   return stat.isFile() && stat.dev === before.dev && stat.ino === before.ino && stat.size === before.size && stat.mtimeMs === before.mtimeMs && stat.ctimeMs === before.ctimeMs;
 }
+function changedMetadataOnly(before, next) {
+  return next.isFile() && before.dev === next.dev && before.ino === next.ino && before.mode === next.mode && before.nlink === next.nlink && before.uid === next.uid && before.gid === next.gid && before.birthtimeMs === next.birthtimeMs && before.size === next.size && before.mtimeMs === next.mtimeMs && before.ctimeMs !== next.ctimeMs;
+}
 var HASH_CHUNK_BYTES = 1024 * 1024;
 async function fingerprintPrefix(handle, bytes, throughLineFeed, signal) {
-  const hash3 = createHash7("sha256");
+  const hash3 = createHash8("sha256");
   const decoder2 = new StringDecoder("utf8");
   const buffer = Buffer.alloc(Math.min(bytes, HASH_CHUNK_BYTES));
   let offset = 0;
@@ -100401,6 +100576,22 @@ async function fingerprintPrefix(handle, bytes, throughLineFeed, signal) {
 }
 function verifiedFloorShape(floor) {
   return !!floor && Number.isSafeInteger(floor.chars) && (floor.chars ?? -1) >= 0 && Number.isSafeInteger(floor.bytes) && (floor.bytes ?? -1) >= 0 && typeof floor.sha256 === "string" && /^[a-f0-9]{64}$/.test(floor.sha256);
+}
+var codexRollout = /^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-(.+)\.jsonl$/;
+function nativeTranscriptConflict(host2, file3, session) {
+  if (!file3) return false;
+  const parts = file3.split(/[\\/]/);
+  const name = parts.at(-1);
+  const ag = antigravityTranscriptId(file3);
+  if (ag !== void 0) return host2 !== void 0 && host2 !== "antigravity" || !ag || ag !== session;
+  const rollout = codexRollout.exec(name);
+  if (rollout || /(?:^|[\\/])\.codex[\\/]sessions[\\/]/i.test(file3))
+    return host2 !== "codex" || !session || rollout?.[1] !== session;
+  if (/(?:^|[\\/])\.claude[\\/]projects[\\/]/i.test(file3))
+    return host2 !== "claude-code" || !session || name !== session + ".jsonl";
+  if (/(?:^|[\\/])agent-transcripts[\\/]/i.test(file3))
+    return host2 !== "cursor" || !session || parts.at(-2) !== session || name !== session + ".jsonl";
+  return false;
 }
 function isCursorTranscriptPath(file3) {
   return process.env.MEMLIN_HOST === "cursor" && /(?:^|[\\/])agent-transcripts[\\/]/.test(file3);
@@ -100429,9 +100620,9 @@ var CaptureVerificationError = class extends Error {
     this.name = "CaptureVerificationError";
   }
 };
-var digest = (text3) => createHash7("sha256").update(text3).digest("hex");
+var digest2 = (text3) => createHash8("sha256").update(text3).digest("hex");
 function pendingPrivateFloors(sessionId) {
-  return path13.join(path13.dirname(stateFile()), "pending-private-floors", digest(sessionId));
+  return path13.join(path13.dirname(stateFile()), "pending-private-floors", digest2(sessionId));
 }
 async function captureFloor(sessionId) {
   try {
@@ -100454,7 +100645,7 @@ var independent = /* @__PURE__ */ new WeakMap();
 var hasIndependentReceipt = (identity) => !!identity && independent.has(identity);
 async function bindIndependentReceipt(identity, host2, file3, boundary, receipt) {
   const { sessionId, accountId } = identity;
-  if (process.env.MEMLIN_HOST !== host2 || !hasCaptureFloor(boundary) || !receipt.event || receipt.bytes < 128 || receipt.boundary !== INITIAL_BOUNDARY || identity.captureBoundary !== INITIAL_BOUNDARY || receipt.transcript !== digest(path13.resolve(file3))) return false;
+  if (process.env.MEMLIN_HOST !== host2 || !hasCaptureFloor(boundary) || !receipt.event || receipt.bytes < 128 || receipt.boundary !== INITIAL_BOUNDARY || identity.captureBoundary !== INITIAL_BOUNDARY || receipt.transcript !== digest2(path13.resolve(file3))) return false;
   const alias = sessionIdFromTranscriptPath(file3);
   const snapshot = async () => {
     if (await currentCaptureBoundary(sessionId) !== boundary || (await readPrivateState()).floors?.[sessionId] !== void 0 || await captureLevel(sessionId, Date.now(), accountId) || alias && alias !== sessionId && (await captureFloor(alias) !== void 0 || await captureLevel(alias, Date.now(), accountId))) return null;
@@ -100465,12 +100656,15 @@ async function bindIndependentReceipt(identity, host2, file3, boundary, receipt)
   independent.set(identity, { sessionId, file: file3, receipt, current: async () => await snapshot() === baseline });
   return true;
 }
-async function checkLegacyAntigravityFloor(file3, sessionId, handle, floor, signal) {
-  const id4 = antigravityTranscriptId(file3);
-  if (id4 === void 0) return;
-  if (!id4 || sessionId !== id4 || hasCaptureGap("antigravity", "transcript") || await captureLevel("transcript") || await captureLevel(id4))
+async function checkNativeAliasFloor(file3, sessionId, handle, floor, signal) {
+  const native = antigravityTranscriptId(file3);
+  const rollout = native === void 0 ? codexRollout.exec(path13.basename(file3)) : void 0;
+  if (native === void 0 && !rollout) return;
+  const id4 = rollout ? rollout[1] : native;
+  const alias = rollout ? path13.basename(file3, ".jsonl") : "transcript";
+  if (!id4 || sessionId !== id4 || hasCaptureGap(rollout ? "codex" : "antigravity", alias) || await captureLevel(alias) || await captureLevel(id4))
     throw new CaptureVerificationError();
-  const legacy = await captureFloor("transcript");
+  const legacy = await captureFloor(alias);
   if (legacy === void 0) return;
   if (!verifiedFloorShape(legacy) || !floor || !verifiedFloorShape(floor) || floor.bytes < legacy.bytes)
     throw new CaptureVerificationError();
@@ -100487,26 +100681,26 @@ async function currentCaptureBoundary(sessionId, identity) {
   const floor = await checkpointFloor(sessionId, identity);
   if (floor !== void 0 && !verifiedFloorShape(floor))
     throw new Error("Unverified privacy floor");
-  return digest(JSON.stringify(floor ?? null));
+  return digest2(JSON.stringify(floor ?? null));
 }
-var INITIAL_BOUNDARY = digest(JSON.stringify(null));
+var INITIAL_BOUNDARY = digest2(JSON.stringify(null));
 function hasCaptureFloor(boundary) {
   return boundary != null && boundary !== INITIAL_BOUNDARY;
 }
 function needsFreshCheckpoint(boundary, receipt) {
   return receipt ? receipt.source.boundary !== boundary : hasCaptureFloor(boundary);
 }
-async function verifyPrefixes(handle, transcriptPath, size, floor, sources, includeCurrent, signal, suffix) {
+async function verifyPrefixes(handle, transcriptPath, size, floor, sources, includeCurrent, signal, suffix, index) {
   signal?.throwIfAborted();
   if (!Number.isSafeInteger(size) || size <= 0 || (floor?.bytes ?? 0) > size)
     throw new Error("Invalid transcript size");
-  const transcript = digest(path13.resolve(transcriptPath));
-  const boundary = digest(JSON.stringify(floor ?? null));
+  const transcript = digest2(path13.resolve(transcriptPath));
+  const boundary = digest2(JSON.stringify(floor ?? null));
   for (const source of sources) {
     if (source.transcript !== transcript || source.boundary !== boundary || !Number.isSafeInteger(source.bytes) || source.bytes <= (floor?.bytes ?? 0) || source.bytes > size)
       throw new Error("Unverified transcript identity");
   }
-  const hash3 = createHash7("sha256");
+  const hash3 = createHash8("sha256");
   const buffer = Buffer.alloc(Math.min(size, HASH_CHUNK_BYTES));
   let offset = 0;
   const points = [...floor ? [floor] : [], ...sources].sort((a2, b2) => a2.bytes - b2.bytes);
@@ -100522,6 +100716,8 @@ async function verifyPrefixes(handle, transcriptPath, size, floor, sources, incl
       if (!bytesRead) throw new Error("Incomplete transcript prefix");
       const chunk = buffer.subarray(0, bytesRead);
       hash3.update(chunk);
+      if (index && offset >= (floor?.bytes ?? 0) && offset < index.end)
+        index.ids.consume(chunk);
       if (suffix && offset >= suffix.start) suffix.consume(chunk, offset);
       offset += bytesRead;
     }
@@ -100558,8 +100754,65 @@ var ActiveOwnerTurnError = class extends CaptureVerificationError {
     return this.#evidence;
   }
 };
-function turnScanner(cursor, allowed, signal, currentPrompt, select) {
+var OWNER_HISTORY_LIMIT = 384;
+function ownerHistory(sources, covered) {
+  const known = /* @__PURE__ */ new Map();
+  const incoming = /* @__PURE__ */ new Map();
+  for (const source of [...sources].sort((a2, b2) => a2.bytes - b2.bytes)) {
+    for (const record2 of source.ownerHistory ?? []) {
+      if (!/^[a-f0-9]{64}$/.test(record2)) throw new CaptureVerificationError();
+      const id4 = record2.slice(0, 32);
+      if (known.has(id4) && known.get(id4) !== record2) throw new CaptureVerificationError();
+      known.set(id4, record2);
+    }
+  }
+  return {
+    replay(turn, at2) {
+      if (!turn.ownerEvidence || !turn.id) return false;
+      const id4 = digest2(turn.id).slice(0, 32);
+      const signature = id4 + digest2(JSON.stringify(turn.content)).slice(0, 32);
+      const existing = known.get(id4);
+      if (existing && signature !== existing) throw new CaptureVerificationError();
+      if (existing) return true;
+      if (covered?.possible(turn.id)) throw new CaptureVerificationError();
+      incoming.set(id4, { at: at2, signature });
+      return false;
+    },
+    snapshot() {
+      const next = [...incoming.values()].sort((a2, b2) => a2.at - b2.at).map((row) => row.signature);
+      const records = [...known.values(), ...next].slice(-OWNER_HISTORY_LIMIT);
+      return records.length ? { ownerHistory: records } : {};
+    }
+  };
+}
+function turnIdentityGuard() {
+  const seen = /* @__PURE__ */ new Map();
+  let adjacentOwner;
+  let ownerPosition = 0;
+  return (turn) => {
+    const prior = adjacentOwner;
+    const key3 = turn.id ? digest2(turn.id) : void 0;
+    if (turn.role === "user") {
+      if (turn.ownerEvidence && (!key3 || key3 !== prior)) ownerPosition++;
+      adjacentOwner = key3;
+    } else if (turn.phase !== "commentary") adjacentOwner = void 0;
+    if (!key3) return;
+    const signature = turn.role === "assistant" ? "assistant-" + ownerPosition : digest2(JSON.stringify(turn.content));
+    const existing = seen.get(key3);
+    if (existing !== void 0) {
+      if (existing !== signature || turn.role === "user" && prior !== key3)
+        throw new CaptureVerificationError();
+      return;
+    }
+    if (seen.size >= 65536) throw new CaptureVerificationError();
+    seen.set(key3, signature);
+  };
+}
+function turnScanner(prior, sessionId, cursor, allowed, signal, currentPrompt, select, ids) {
   const antigravity = !cursor && process.env.MEMLIN_HOST === "antigravity";
+  const verifyTurnId = turnIdentityGuard();
+  const history = ownerHistory(prior, ids);
+  let replay = false;
   let nativeInput = false;
   let owner = false;
   let matched = false;
@@ -100590,9 +100843,21 @@ function turnScanner(cursor, allowed, signal, currentPrompt, select) {
         return;
       }
     }
-    const turn = cursor ? cursorCheckpointTurn(row) : parseTranscriptTurn(row, true);
+    const turn = cursor ? cursorCheckpointTurn(row) : parseTranscriptTurn(row, true, sessionId);
     if (cursor && (!turn || JSON.stringify(row) !== line)) throw new CaptureVerificationError();
     if (!turn) return;
+    if ((turn.ownerEvidence || turn.role === "assistant") && conflictsWithSession(row, sessionId))
+      throw new CaptureVerificationError();
+    verifyTurnId(turn);
+    if (turn.ownerEvidence && history.replay(turn, start)) {
+      if (owner) throw new CaptureVerificationError();
+      replay = true;
+    } else if (replay) {
+      if (turn.role === "user") throw new CaptureVerificationError();
+      if (turn.phase !== "commentary") replay = false;
+      return;
+    }
+    if (replay) return;
     if (cursor) select?.(line, start, { ...turn });
     else select?.(line, start);
     if (turn.harnessOnly) return;
@@ -100618,19 +100883,22 @@ function turnScanner(cursor, allowed, signal, currentPrompt, select) {
   }
   return {
     accept,
-    result: () => ({
-      completedEnd,
-      nativeInput,
-      owner: nativeInput || owner && !matched,
-      messages: chars <= 32e3 ? messages : []
-    })
+    result: () => {
+      if (replay) throw new CaptureVerificationError();
+      return {
+        completedEnd,
+        nativeInput,
+        owner: nativeInput || owner && !matched,
+        messages: chars <= 32e3 ? messages : []
+      };
+    }
   };
 }
-async function suffixReader(handle, size, start, cursor, signal, currentPrompt, select) {
+async function suffixReader(prior, sessionId, handle, size, start, cursor, signal, currentPrompt, select, ids) {
   if (!Number.isSafeInteger(size) || !Number.isSafeInteger(start) || size < start || start <= 0 || !signal)
     throw new CaptureVerificationError();
   signal?.throwIfAborted();
-  const scanner = turnScanner(cursor, select ? 1 : 0, signal, currentPrompt, select);
+  const scanner = turnScanner(prior, sessionId, cursor, select ? 1 : 0, signal, currentPrompt, select, ids);
   if (size > start) {
     const boundary = Buffer.alloc(2);
     if ((await handle.read(boundary, 0, 2, start - 1)).bytesRead !== 2 || boundary[0] !== 10 && boundary[1] !== 10) throw new CaptureVerificationError();
@@ -100670,6 +100938,8 @@ async function suffixReader(handle, size, start, cursor, signal, currentPrompt, 
 }
 async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd, beforeResolve, currentPrompt, nativeIdentity, openTurn) {
   if (beforeResolve) signal = turnReadSignal(signal);
+  if (nativeTranscriptConflict(process.env.MEMLIN_HOST, transcriptPath, sessionId))
+    throw new CaptureVerificationError();
   const cursor = isCursorTranscriptPath(transcriptPath);
   if (cursor) await verifyCursorPath(transcriptPath, sessionId, cwd);
   if (!sources.length) throw new Error("Missing recovery source");
@@ -100680,16 +100950,21 @@ async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, 
   const inspect2 = async (stat, earlier) => {
     signal?.throwIfAborted();
     if (!stat.isFile()) throw new Error("Invalid recovery transcript");
-    await checkLegacyAntigravityFloor(transcriptPath, sessionId, handle, floor, signal);
+    await checkNativeAliasFloor(transcriptPath, sessionId, handle, floor, signal);
     const checks = openTurn ? [...sources, openTurn] : sources;
     const covered = Math.max(...sources.map((source) => source.bytes));
+    const ids = beforeResolve && !cursor && stat.size > covered ? coveredIdentities() : void 0;
     const reader = beforeResolve ? await suffixReader(
+      sources,
+      sessionId,
       handle,
       stat.size,
       covered,
       cursor,
       signal,
-      beforeResolve === "prompt" ? currentPrompt : void 0
+      beforeResolve === "prompt" ? currentPrompt : void 0,
+      void 0,
+      ids
     ) : void 0;
     const verified = await verifyPrefixes(
       handle,
@@ -100699,7 +100974,8 @@ async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, 
       earlier ? [...checks, earlier] : checks,
       !!beforeResolve,
       signal,
-      reader
+      reader,
+      ids && { end: covered, ids }
     );
     const suffix = reader?.result();
     let missed;
@@ -100714,14 +100990,15 @@ async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, 
       if (bytesRead !== tail.length || !tail.equals(next) && !tail.equals(cursorFooter.subarray(1)))
         throw new CaptureVerificationError();
     }
-    await checkLegacyAntigravityFloor(transcriptPath, sessionId, handle, floor, signal);
+    await checkNativeAliasFloor(transcriptPath, sessionId, handle, floor, signal);
     if (await currentCaptureBoundary(sessionId, nativeIdentity) !== sources[0].boundary)
       throw new Error("Recovery transcript changed");
     signal?.throwIfAborted();
     if (!await unchangedTranscript(handle, transcriptPath, stat)) {
-      if (beforeResolve && !earlier && !cursor && !missed && !hasIndependentReceipt(nativeIdentity)) {
+      if (beforeResolve && !earlier && !cursor && !hasIndependentReceipt(nativeIdentity)) {
         const next = await handle.stat();
-        if (next.size > stat.size && next.size - stat.size <= TRANSCRIPT_SCAN_BYTES && next.dev === stat.dev && next.ino === stat.ino && await unchangedTranscript(handle, transcriptPath, next))
+        const append = !missed && next.size > stat.size && next.size - stat.size <= TRANSCRIPT_SCAN_BYTES && next.dev === stat.dev && next.ino === stat.ino;
+        if ((append || changedMetadataOnly(stat, next)) && await unchangedTranscript(handle, transcriptPath, next))
           return inspect2(next, verified);
       }
       throw new Error("Recovery transcript changed");
@@ -100755,7 +101032,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.134";
+  cachedAgentVersion = "0.2.135";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -101968,6 +102245,21 @@ var MemlinApiClient = class {
       beforeAutomaticPost: opts.beforeAutomaticPost
     });
   }
+  /** A separate wire shape keeps an older server from treating an unattributed
+   * correction as a regular proposal, which can be promoted automatically. */
+  async proposeUnlinkedCorrection(input, opts) {
+    const { user_message, agent_message, session_id, project_id, cwd, git_branch, git_remote } = input;
+    if (!project_id || !isRawCheckpointSessionId(session_id) || !cwd || !opts?.accountId || !opts.beforeAutomaticPost || !isUnlinkedOwnerCorrection(user_message, agent_message))
+      return { ok: false, proposed: 0 };
+    return this.request("POST", "/memory/propose", {
+      session_id,
+      project_id,
+      cwd,
+      git_branch,
+      git_remote,
+      owner_correction: { user_message, agent_message }
+    }, { accountId: opts.accountId, beforeAutomaticPost: opts.beforeAutomaticPost });
+  }
   /** Bounded owner-quote selection; never writes approvals or workflow state. */
   async captureSessionContext(input, opts = {}) {
     return this.request("POST", "/scribe/session-context", input, opts);
@@ -102093,8 +102385,8 @@ var MemlinApiClient = class {
       results.push(...groupResults);
       if (groupResults.some((result) => result.skipped)) break;
     }
-    const sum = (key2) => results.reduce((total, result) => {
-      const value = result[key2];
+    const sum = (key3) => results.reduce((total, result) => {
+      const value = result[key3];
       return total + (typeof value === "number" ? value : 0);
     }, 0);
     const refused = results.find((result) => result.skipped);
@@ -102237,13 +102529,13 @@ var MemlinApiClient = class {
     });
   }
   /** GET /feeds/{key} — one update feed (memlin.feed.v1), snapshot-only. */
-  async getFeed(key2, opts = {}) {
+  async getFeed(key3, opts = {}) {
     const qs = new URLSearchParams();
     if (opts.project) qs.set("project", opts.project);
     if (opts.severity) qs.set("severity", opts.severity);
     if (opts.limit) qs.set("limit", String(opts.limit));
     const query = qs.toString();
-    const path30 = `/feeds/${encodeURIComponent(key2)}${query ? `?${query}` : ""}`;
+    const path30 = `/feeds/${encodeURIComponent(key3)}${query ? `?${query}` : ""}`;
     return this.request("GET", path30, void 0, {
       accountId: opts.accountId,
       maxRetries: opts.maxRetries,
@@ -102452,7 +102744,7 @@ import { execFileSync } from "node:child_process";
 var LOCAL_LEASE_MS = 2e4;
 var LOCK_STALE_MS2 = 1e4;
 var STATE_VERSION = 1;
-function digest2(value) {
+function digest3(value) {
   return crypto6.createHash("sha256").update(value).digest("hex");
 }
 function git(cwd, args) {
@@ -102483,11 +102775,11 @@ function localBrokerIdentity(cwd) {
   const commonDir = canonical(
     path15.isAbsolute(commonRaw) ? commonRaw : path15.resolve(cwd, commonRaw)
   );
-  const deviceId = digest2(`${os13.hostname()}\0${os13.platform()}\0${os13.arch()}`);
+  const deviceId = digest3(`${os13.hostname()}\0${os13.platform()}\0${os13.arch()}`);
   return {
     root,
     commonDir,
-    worktreeId: digest2(`${deviceId}\0${root}`),
+    worktreeId: digest3(`${deviceId}\0${root}`),
     deviceId,
     branch: git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]),
     head: git(cwd, ["rev-parse", "HEAD"])
@@ -102785,8 +103077,8 @@ function hashEditContent(value) {
   return crypto7.createHash("sha256").update(value).digest("hex");
 }
 function valueString(input, ...keys) {
-  for (const key2 of keys) {
-    const value = input[key2];
+  for (const key3 of keys) {
+    const value = input[key3];
     if (typeof value === "string") return value;
   }
   return null;
@@ -102855,8 +103147,8 @@ function parseShellPatch(input) {
 }
 function parseEditMutations(toolName, toolInput) {
   if (!toolInput) return [];
-  const key2 = toolKey(toolName);
-  if (WRITE_TOOLS.has(key2)) {
+  const key3 = toolKey(toolName);
+  if (WRITE_TOOLS.has(key3)) {
     const file3 = pathOf(toolInput);
     const content = valueString(toolInput, "content", "new_string", "newString", "CodeContent");
     if (!file3) return [];
@@ -102871,7 +103163,7 @@ function parseEditMutations(toolName, toolInput) {
     });
     return replacements.length > 0 ? [{ path: file3, kind: "patch", replacements }] : [{ path: file3, kind: "whole_file", replacements: [] }];
   }
-  if (NOTEBOOK_TOOLS.has(key2)) {
+  if (NOTEBOOK_TOOLS.has(key3)) {
     const file3 = pathOf(toolInput);
     return file3 ? [{
       path: file3,
@@ -102880,7 +103172,7 @@ function parseEditMutations(toolName, toolInput) {
       hintedRanges: [{ start: 1, end: WHOLE_FILE_END }]
     }] : [];
   }
-  if (key2 === "multiedit" || key2 === "multi_replace_file_content") {
+  if (key3 === "multiedit" || key3 === "multi_replace_file_content") {
     const file3 = pathOf(toolInput);
     const edits = Array.isArray(toolInput.edits) ? toolInput.edits : Array.isArray(toolInput.ReplacementChunks) ? toolInput.ReplacementChunks : [];
     const replacements = edits.flatMap((entry2) => {
@@ -102890,16 +103182,16 @@ function parseEditMutations(toolName, toolInput) {
     });
     return file3 && replacements.length > 0 ? [{ path: file3, kind: "patch", replacements }] : [];
   }
-  if (PATCH_TOOLS.has(key2)) {
+  if (PATCH_TOOLS.has(key3)) {
     const file3 = pathOf(toolInput);
     const replacement = replacementOf(toolInput);
     return file3 && replacement ? [{ path: file3, kind: "patch", replacements: [replacement] }] : [];
   }
-  if (APPLY_PATCH_TOOLS2.has(key2)) {
+  if (APPLY_PATCH_TOOLS2.has(key3)) {
     const patch = valueString(toolInput, "patch", "input", "content") ?? "";
     return parseApplyPatch(patch, "patch");
   }
-  if (SHELL_TOOLS2.has(key2)) return parseShellPatch(toolInput);
+  if (SHELL_TOOLS2.has(key3)) return parseShellPatch(toolInput);
   return [];
 }
 function lineAt(content, index) {
@@ -103025,8 +103317,8 @@ function materializeMutation(mutation, cwd) {
 }
 function buildEditIntents(toolName, toolInput, cwd) {
   let mutations = parseEditMutations(toolName, toolInput);
-  const key2 = toolKey(toolName);
-  if (mutations.length === 0 && toolInput && SHELL_TOOLS2.has(key2)) {
+  const key3 = toolKey(toolName);
+  if (mutations.length === 0 && toolInput && SHELL_TOOLS2.has(key3)) {
     const command = valueString(toolInput, "command") ?? "";
     if (/\bgit\s+apply\b/i.test(command) && !/\bgit\s+apply\b[^;\n]*\s--check\b/i.test(command)) {
       const match = /\bgit\s+apply(?:\s+--[A-Za-z0-9_=-]+)*\s+(['"]?)([^'"\s;|&]+)\1/i.exec(
@@ -104002,8 +104294,8 @@ function cacheKey(accountId, projectId) {
   return `${accountId}::${projectId ?? "none"}`;
 }
 async function loadEnforcementDecisions(ctx, projectId, accountId) {
-  const key2 = cacheKey(accountId, projectId);
-  const cached3 = decisionCache.get(key2);
+  const key3 = cacheKey(accountId, projectId);
+  const cached3 = decisionCache.get(key3);
   if (cached3 && Date.now() - cached3.at < CACHE_TTL_MS) return cached3.decisions;
   try {
     const { decisions: rows } = await ctx.api.listEnforceDecisions(
@@ -104015,7 +104307,7 @@ async function loadEnforcementDecisions(ctx, projectId, accountId) {
       title: r2.title,
       enforce: r2.enforce
     }));
-    decisionCache.set(key2, { at: Date.now(), decisions });
+    decisionCache.set(key3, { at: Date.now(), decisions });
     return decisions;
   } catch (err) {
     log(
@@ -104452,14 +104744,14 @@ async function evaluateOnlineGuardrails(payload2, recordAudit, signal) {
 }
 
 // packages/plugin-core/dist/plugin-runtime.js
-import { createHash as createHash8, randomUUID as randomUUID10 } from "node:crypto";
+import { createHash as createHash9, randomUUID as randomUUID10 } from "node:crypto";
 init_companion_client();
 var PLUGIN_RUNTIME_INTERVAL_MS = 1e4;
 var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.2.134";
+  const version5 = "0.2.135";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -104521,19 +104813,19 @@ import path23 from "node:path";
 // packages/plugin-core/dist/checkpoint-journal.js
 init_dist();
 import { constants as constants5, promises as fs15 } from "node:fs";
-import { createHash as createHash9, randomUUID as randomUUID11 } from "node:crypto";
+import { createHash as createHash10, randomUUID as randomUUID11 } from "node:crypto";
 import os19 from "node:os";
 import path24 from "node:path";
 init_atomic_rename();
 function stable(value) {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value && typeof value === "object") {
-    return `{${Object.entries(value).sort(([a2], [b2]) => a2 < b2 ? -1 : a2 > b2 ? 1 : 0).map(([key2, item]) => `${JSON.stringify(key2)}:${stable(item)}`).join(",")}}`;
+    return `{${Object.entries(value).sort(([a2], [b2]) => a2 < b2 ? -1 : a2 > b2 ? 1 : 0).map(([key3, item]) => `${JSON.stringify(key3)}:${stable(item)}`).join(",")}}`;
   }
   return JSON.stringify(value) ?? "null";
 }
 function checkpointFingerprint(value) {
-  return createHash9("sha256").update(stable(value)).digest("hex");
+  return createHash10("sha256").update(stable(value)).digest("hex");
 }
 var CheckpointRecoveryConflict = class extends Error {
   constructor() {
@@ -104602,7 +104894,7 @@ var CheckpointJournal = class {
   validate(request3, before) {
     const selector = this.identity.checkpointId ?? this.identity.sessionId;
     if (!request3 || typeof request3 !== "object" || Array.isArray(request3) || request3.kind !== "memory" || request3.scope !== (this.identity.projectId ? "project" : "team") || request3.project_id !== this.identity.projectId || request3.path !== `sessions/${selector}/working.md` || !Number.isSafeInteger(request3.expected_version) || request3.expected_version < 0 || (request3.expected_version === 0 ? request3.document_id !== null || before !== null : typeof request3.document_id !== "string" || !request3.document_id || typeof before !== "string" || !/^[a-f0-9]{64}$/.test(before)) || typeof request3.title !== "string" || request3.title.length > 160 || typeof request3.content !== "string" || request3.content.length > 2400 || request3.commit_message !== "session working memory" || request3.metadata?.memory_type !== "working" || request3.metadata.session_id !== selector || Object.keys(request3).some(
-      (key2) => ![
+      (key3) => ![
         "document_id",
         "expected_version",
         "scope",
@@ -104613,9 +104905,9 @@ var CheckpointJournal = class {
         "commit_message",
         "project_id",
         "metadata"
-      ].includes(key2)
+      ].includes(key3)
     ) || Object.keys(request3.metadata).some(
-      (key2) => !["memory_type", "session_id", "custom"].includes(key2)
+      (key3) => !["memory_type", "session_id", "custom"].includes(key3)
     )) {
       throw new Error("Invalid checkpoint journal operation");
     }
@@ -104713,11 +105005,11 @@ function restoreOwnerMessages(joined, lengths) {
 }
 function validPrefix(value) {
   return value && ["transcript", "boundary", "sha256"].every(
-    (key2) => typeof value[key2] === "string" && /^[a-f0-9]{64}$/.test(value[key2])
+    (key3) => typeof value[key3] === "string" && /^[a-f0-9]{64}$/.test(value[key3])
   ) && Number.isSafeInteger(value.bytes) && value.bytes > 0;
 }
 function validSource(value) {
-  return validPrefix(value) && typeof value.event === "string" && /^[a-f0-9]{64}$/.test(value.event) && (value.ownerStart === void 0 || value.ownerStart === null || Number.isSafeInteger(value.ownerStart) && value.ownerStart >= 0 && value.ownerStart < value.bytes);
+  return validPrefix(value) && typeof value.event === "string" && /^[a-f0-9]{64}$/.test(value.event) && (value.ownerHistory === void 0 || Array.isArray(value.ownerHistory) && value.ownerHistory.length <= OWNER_HISTORY_LIMIT && value.ownerHistory.every((item) => typeof item === "string" && /^[a-f0-9]{64}$/.test(item))) && (value.ownerStart === void 0 || value.ownerStart === null || Number.isSafeInteger(value.ownerStart) && value.ownerStart >= 0 && value.ownerStart < value.bytes);
 }
 function validVersion(value) {
   return value && typeof value.documentId === "string" && value.documentId.length > 0 && Number.isSafeInteger(value.version) && value.version > 0;
@@ -104780,7 +105072,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
   async beginRead(file3, receipt) {
     const source = receipt.source;
     const { transcript, boundary, bytes, sha256 } = source;
-    if (receipt.uncertain || !validSource(source) || boundary !== this.identity.captureBoundary || transcript !== createHash9("sha256").update(path24.resolve(file3)).digest("hex"))
+    if (receipt.uncertain || !validSource(source) || boundary !== this.identity.captureBoundary || transcript !== createHash10("sha256").update(path24.resolve(file3)).digest("hex"))
       throw new CheckpointRecoveryConflict();
     const release = await this.lockOpenTurn(AbortSignal.timeout(150));
     const target = path24.join(this.directory, "read-guard");
@@ -105266,7 +105558,7 @@ async function selectNativeCheckpointIdentity(base, host2, transcriptPath, signa
       throw new CheckpointRecoveryConflict();
   } else {
     if (conflict) {
-      if (held || !receipt || createHash9("sha256").update(path24.resolve(transcriptPath)).digest("hex") === receipt.source.transcript) throw new CheckpointRecoveryConflict();
+      if (held || !receipt || createHash10("sha256").update(path24.resolve(transcriptPath)).digest("hex") === receipt.source.transcript) throw new CheckpointRecoveryConflict();
       return scoped;
     }
     const sources = pending.map(({ source }) => source);
@@ -105282,7 +105574,7 @@ async function selectNativeCheckpointIdentity(base, host2, transcriptPath, signa
 init_workspace_binding();
 
 // packages/plugin-core/dist/automatic-capture.js
-import { createHash as createHash10 } from "node:crypto";
+import { createHash as createHash11 } from "node:crypto";
 import { promises as fs16 } from "node:fs";
 import os20 from "node:os";
 import path25 from "node:path";
@@ -105390,7 +105682,7 @@ async function explicitDocumentRoot(value) {
 }
 function reservedPlanKeys(rows) {
   return new Set(
-    Object.entries(rows).filter(([key2, row]) => row?.kind === "plan" || isPlanPath(key2)).map(([key2]) => key2.normalize("NFC").toLowerCase())
+    Object.entries(rows).filter(([key3, row]) => row?.kind === "plan" || isPlanPath(key3)).map(([key3]) => key3.normalize("NFC").toLowerCase())
   );
 }
 var layout = [
@@ -105407,13 +105699,13 @@ async function inventory(root, plans) {
   const entries2 = /* @__PURE__ */ new Map();
   for (const [folder2, kind2, extension] of layout) {
     for (const file3 of await listed(root, folder2)) {
-      const key2 = folder2 + "/" + file3.name + (kind2 === "skill" ? extension : "");
-      if (!validDocumentPath(key2) || plans.has(key2.normalize("NFC").toLowerCase())) continue;
+      const key3 = folder2 + "/" + file3.name + (kind2 === "skill" ? extension : "");
+      if (!validDocumentPath(key3) || plans.has(key3.normalize("NFC").toLowerCase())) continue;
       if (kind2 === "skill") {
-        if (!file3.isDirectory() || !existsSync4(path26.join(root, key2))) continue;
+        if (!file3.isDirectory() || !existsSync4(path26.join(root, key3))) continue;
       } else if (!file3.isFile() || !file3.name.endsWith(extension) || kind2 === "memory" && file3.name === "MEMORY.md")
         continue;
-      entries2.set(key2, kind2);
+      entries2.set(key3, kind2);
     }
   }
   return entries2;
@@ -105429,19 +105721,19 @@ async function scanLocal(opts = {}) {
     throw new Error("Document index changed before scan");
   const reserved = reservedPlanKeys(store ? (await readState()).documents : docs);
   const files = store ? /* @__PURE__ */ new Map() : await inventory(root, reserved);
-  for (const [key2, row] of Object.entries(docs)) {
-    if (!validDocumentPath(key2) || row.kind === "plan" || reserved.has(key2.normalize("NFC").toLowerCase()))
+  for (const [key3, row] of Object.entries(docs)) {
+    if (!validDocumentPath(key3) || row.kind === "plan" || reserved.has(key3.normalize("NFC").toLowerCase()))
       continue;
-    if (!files.has(key2)) files.set(key2, row.kind);
+    if (!files.has(key3)) files.set(key3, row.kind);
   }
-  async function add(base, key2, kind2) {
-    const abs = path26.join(base, key2);
+  async function add(base, key3, kind2) {
+    const abs = path26.join(base, key3);
     if (!await checkedDirectory(path26.dirname(abs))) return;
     const content = await readDocumentFile(abs);
     if (content !== null)
-      out.push({ path: key2, abs_path: abs, kind: kind2, content, hash: hash2(content) });
+      out.push({ path: key3, abs_path: abs, kind: kind2, content, hash: hash2(content) });
   }
-  for (const [key2, kind2] of files) await add(root, key2, kind2);
+  for (const [key3, kind2] of files) await add(root, key3, kind2);
   if (opts.includePlans && !store && rootOverride === void 0) {
     for (const file3 of await listed(root, "plans")) {
       if (file3.isFile() && file3.name.endsWith(".md")) await add(root, "plans/" + file3.name, "plan");
@@ -105455,34 +105747,36 @@ function filterAbsentOnDisk(paths, rootOverride) {
   const root = rootOverride ?? resolveHost().homeDir();
   return paths.filter((p2) => validDocumentPath(p2) && !existsSync4(path26.join(root, p2)));
 }
-async function readLocalSyncStatus(unboundPlans, store) {
-  const state = await readState();
-  const documents = /* @__PURE__ */ Object.create(null);
-  const plans = [];
-  for (const [key2, entry2] of Object.entries(state.documents)) {
-    if (entry2.kind === "plan" || isPlanPath(key2)) plans.push(entry2);
-    else if (store === void 0 && validDocumentPath(key2)) documents[key2] = entry2;
-  }
+async function readLocalSyncStatus(unboundPlans, store = null) {
+  const state = await readState(true).catch(() => null);
+  const index = state?.documents;
+  const available = !!index && typeof index === "object" && !Array.isArray(index) && Object.values(index).every(
+    (row) => row && ["memory", "skill", "goal", "schema", "plan"].includes(row.kind)
+  );
+  const plans = available ? Object.entries(index).filter(([key3, row]) => row.kind === "plan" || isPlanPath(key3)).map(([, row]) => row) : [];
   const hostRoot = store?.hostRoot ?? await physicalDirectory(resolveHost().homeDir());
-  const planPaths = reservedPlanKeys(state.documents);
-  const legacy = await inventory(hostRoot, planPaths);
-  if (store) Object.assign(documents, (await store.read()).documents);
-  const local = store ? await scanLocal({ store, trackedDocs: documents }) : store === null ? [] : await scanLocal({ trackedDocs: state.documents });
-  if (store) {
-    for (const [key2, kind2] of await inventory(store.root, planPaths)) {
-      if (!Object.hasOwn(documents, key2))
+  const planPaths = available ? reservedPlanKeys(index) : null;
+  const legacy = planPaths ? (await inventory(hostRoot, planPaths)).size : null;
+  const documents = store ? (await store.read()).documents : {};
+  const local = store && available ? await scanLocal({ store, trackedDocs: documents }) : [];
+  if (store && planPaths) {
+    for (const [key3, kind2] of await inventory(store.root, planPaths)) {
+      if (!Object.hasOwn(documents, key3))
         local.push({
-          path: key2,
+          path: key3,
           kind: kind2,
-          abs_path: path26.join(store.root, key2),
+          abs_path: path26.join(store.root, key3),
           content: "",
           hash: ""
         });
     }
   }
-  const { added, modified, deleted: missing2 } = diffStates({ documents }, local);
+  const { added, modified, deleted: missing2 } = diffStates(
+    { documents: available ? documents : {} },
+    local
+  );
   const deleted = filterAbsentOnDisk(missing2, store?.root ?? hostRoot);
-  const trackedClean = modified.length + deleted.length === 0;
+  const trackedClean = available && modified.length + deleted.length === 0;
   const now = Date.now();
   function latest(entries2) {
     let last = null;
@@ -105508,12 +105802,13 @@ async function readLocalSyncStatus(unboundPlans, store) {
   return {
     sync: {
       document_root: store?.root ?? null,
-      legacy_unowned: legacy.size,
+      legacy_unowned: legacy,
       tracked_documents: tracked.length,
-      local_documents: local.length,
+      local_documents: available ? local.length : null,
       last_sync: docSync.iso,
       last_sync_age_ms: docSync.age,
-      tracked_plans: plans.length,
+      plan_index_available: available,
+      tracked_plans: available ? plans.length : null,
       local_plans: localPlans,
       last_plan_sync: planSync.iso,
       last_plan_sync_age_ms: planSync.age
@@ -105526,18 +105821,24 @@ async function readLocalSyncStatus(unboundPlans, store) {
       deleted,
       clean: trackedClean && !added.length,
       tracked_clean: trackedClean,
-      legacy_unowned: legacy.size,
-      untracked_count: added.length
+      legacy_unowned: legacy,
+      untracked_count: available ? added.length : null
     },
     lines: [
-      ...store ? ["  document folder     " + store.root] : store === null ? ["  Document sync needs a verified account and project."] : [],
-      ...legacy.size ? ["  legacy files        " + legacy.size + " (ownership unknown, excluded from sync)"] : [],
-      `  documents:          ${local.length} local, ${tracked.length} tracked`,
+      store ? "  document folder     " + store.root : "  Document sync needs a verified account and project.",
+      "  Document counts exclude Light workspace memory and legacy files.",
+      ...legacy ? ["  legacy files        " + legacy + " (ownership unknown, excluded from sync)"] : [],
+      `  documents:          ${available ? local.length + " local, " : ""}${tracked.length} tracked`,
       `  last document sync: ${docSync.label}`,
-      `  tracked changes:    ${modified.length} modified, ${deleted.length} deleted`,
-      `  untracked files:    ${added.length}${added.length ? " (no sync record, upload status unknown)" : ""}`,
-      `  plans:              ${localPlans} local, ${plans.length} tracked` + (unboundPlans === void 0 ? "" : `, ${unboundPlans} unbound`),
-      `  last plan sync:     ${planSync.label}`
+      ...available ? [
+        `  tracked changes:    ${modified.length} modified, ${deleted.length} deleted`,
+        `  untracked files:    ${added.length}${added.length ? " (no sync record, upload status unknown)" : ""}`,
+        `  plans:              ${localPlans} local, ${plans.length} tracked` + (unboundPlans === void 0 ? "" : `, ${unboundPlans} unbound`),
+        `  last plan sync:     ${planSync.label}`
+      ] : [
+        `  plans:              ${localPlans} local, tracking unavailable`,
+        "  Plan index unavailable. Local document changes were not checked."
+      ]
     ]
   };
 }
@@ -105695,8 +105996,8 @@ function requiresAgentInstallation(name, args) {
       return false;
   }
 }
-function hasOwn2(input, key2) {
-  return Object.prototype.hasOwnProperty.call(input, key2);
+function hasOwn2(input, key3) {
+  return Object.prototype.hasOwnProperty.call(input, key3);
 }
 function nonEmptyString(value) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -105797,8 +106098,8 @@ var MEMLIN_PROD_SUPABASE_ANON_KEY = "sb_publishable_EDSbENKAPxGmvigUHqiKOg_l06zo
 var codexTurn = new AsyncLocalStorage();
 var CODEX_SANDBOX_STATE = "codex/sandbox-state";
 function codexSandboxCwd(meta) {
-  for (const key2 of [CODEX_SANDBOX_STATE, "codex/sandbox-state-meta"]) {
-    const state = meta[key2];
+  for (const key3 of [CODEX_SANDBOX_STATE, "codex/sandbox-state-meta"]) {
+    const state = meta[key3];
     if (!state || typeof state !== "object" || Array.isArray(state)) continue;
     const raw = state.sandboxCwd;
     if (typeof raw !== "string" || !raw) continue;
@@ -105833,14 +106134,14 @@ function runtimeCwd() {
   const turnRoot = codexTurn.getStore()?.cwd;
   if (turnRoot) return turnRoot;
   if (clientWorkspaceRoot) return clientWorkspaceRoot;
-  for (const key2 of [
+  for (const key3 of [
     "CLAUDE_PROJECT_DIR",
     "CURSOR_WORKSPACE_ROOT",
     "CURSOR_PROJECT_ROOT",
     "MEMLIN_WORKSPACE_ROOT",
     "INIT_CWD"
   ]) {
-    const value = process.env[key2]?.trim();
+    const value = process.env[key3]?.trim();
     if (value && path29.isAbsolute(value)) return path29.resolve(value);
   }
   const pwd = process.env.PWD?.trim();
@@ -106091,7 +106392,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.2.134"?.trim();
+  const env = "0.2.135"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -106343,7 +106644,7 @@ function companionRequestProfile(args) {
     // Deprecated server no-op; it does not change the progressive payload.
     "include_open_threads"
   ]);
-  if (Object.keys(args).some((key2) => !compatibleKeys.has(key2))) {
+  if (Object.keys(args).some((key3) => !compatibleKeys.has(key3))) {
     return MCP_CUSTOM_RESOLVE_PROFILE;
   }
   if (args.max_tokens !== void 0 && args.max_tokens !== 2200) {
@@ -106424,7 +106725,7 @@ async function joinHookResolve(args, routing, guard) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.2.134",
+          plugin_version: "0.2.135",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }
@@ -106601,7 +106902,7 @@ function createRoleEntitlementReader(actor, accessToken, requestCfg) {
       const result = body;
       const delegate = () => actor.from("accounts").select("tier, billing_status").eq("id", accountId).maybeSingle();
       if (!Object.hasOwn(result, "role_entitlement_version")) {
-        if (["mode", "account_id", "supabase_url", "snapshot"].some((key2) => Object.hasOwn(result, key2)))
+        if (["mode", "account_id", "supabase_url", "snapshot"].some((key3) => Object.hasOwn(result, key3)))
           return unavailable();
         if (result.id !== accountId || typeof result.name !== "string" || typeof result.kind !== "string" || typeof result.role !== "string" || !(result.tier === null || typeof result.tier === "string")) return unavailable();
         return await delegate();
