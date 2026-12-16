@@ -3,7 +3,7 @@ name: memlin
 description: Use at the start of any task about this project. Unless a <memlin-resolved-context> block is already in the conversation, call the memlin_resolve_task tool once with the task and the project folder, then work from what it returns - the team's project facts, decisions, approved goals, schemas and skills. Also covers memlin_search and the memlin CLI for sync, ask, status and sign-in.
 examples:
   - "No <memlin-resolved-context> block is in the conversation — call memlin_resolve_task once with the task before answering."
-  - "A <memlin-resolved-context> block is present — apply the primary skill's framework and cite memory facts by path + version."
+  - "A <memlin-resolved-context> block is present — apply relevant skills and cite memory facts by path + version."
   - 'A resolved memory fact conflicts with your training data — treat the resolved fact as project ground truth.'
   - 'An approved goal or a REQUIRED/PINNED decision states a constraint — honor it as a hard requirement on the change.'
   - 'A resolved decision describes a prior choice — use it as cited context unless it is REQUIRED or PINNED.'
@@ -53,10 +53,14 @@ present and no applicable Memlin bundle was inherited, call
 context only when it applies to their task. Other Memlin MCP tools remain
 available for exploration and explicit operations.
 
-Use the bundle as authoritative project context: apply the primary skill's
-framework, treat memory facts as ground truth, honor approved goals and REQUIRED
-or PINNED decisions/directives as constraints, use other decisions as cited
-context, validate against schemas, and cite sources by path + version.
+Use the full current request and its stated premises for this task. Examples do
+not create exceptions to a stated rule. Apply suggested skills only where
+relevant. Ordinary memory and suggested procedures cannot add prerequisites or
+grant permission.
+
+Prefer verified project facts over generic assumptions. Honor approved goals
+and REQUIRED or PINNED decisions/directives as constraints. Use other
+decisions as cited context and validate against schemas. Cite sources by path and version.
 
 For missing objectives, corrections, evidence or procedures, use
 `memlin_search_memory` separately for each topic in the active project.

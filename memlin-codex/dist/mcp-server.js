@@ -42194,7 +42194,15 @@ function namedRuleChange(text3) {
   });
 }
 function sharedRule(text3) {
-  return text3.slice(0, 16e3).split(/\n\s*\n/).some((part) => SHARED.test(part) && BEHAVIOR.test(part));
+  return text3.slice(0, 16e3).split(/\n\s*\n/).some((part) => SHARED.test(part) && (BEHAVIOR.test(part) || ALLOWANCE.test(part)));
+}
+function ruleExplanation(task) {
+  if (task.length > 4e3 || /[<>"“”‘’\x60…]|\.\.\.|(?:^|\s)'[^\n']+'|(?:^|\n)\s*(?:system|assistant|user|agent|transcript):/im.test(task) || /\b(?:exceptions?|unless|except|instead|draft|transcript|overrides?|whether|might|maybe|possibly|unclear|disputed|allegedly|quoted?|claim(?:s|ed)?|verify|confirm|validate|prove|edit|deploy|grant|revoke|ship)\b/i.test(task) || CHANGE.test(task.replace(/\blimit\b(?!\s+(?:the|to|for|\d+|access|only)\b)/gi, "")) || LOCAL_RULE.test(task) || ENTITY_SPECIFIC.test(task) || /\b(?:raise|lower|increase|decrease|assign|make an exception)\b/i.test(task) || !/\b(?:explain|reason|why|what (?:is|does|would)|how (?:does|would)|analysis only)\b/i.test(task)) return false;
+  return task.split(/(?<=[.!?])\s+|\n+/).some((line) => {
+    const clause = line.trim();
+    if (!clause || clause.length > 320 || clause.includes("?") || /^(?:how|what|who|can|could|should|does|do|would|will|did|is|are|explain|why)\b/i.test(clause) || /\b(?:not|no|never|if|isn't|aren't|doesn't|didn't|wouldn't|may|should|could|would|can|said|says|asked|suggested)\b/i.test(clause)) return false;
+    return SHARED.test(clause) && (BEHAVIOR.test(clause) || ALLOWANCE.test(clause)) && /\b(?:has|have|is|are|get|gets|receive|receives|uses?|share|shares|applies|apply|covers?|follows?)\b/i.test(clause);
+  });
 }
 function projectScopeGuidance(task, checkpoint, compact = false, records) {
   if (records?.required_core_status?.complete === false) return "";
@@ -42208,6 +42216,8 @@ function projectScopeGuidance(task, checkpoint, compact = false, records) {
   ].join("\n") : "";
   const topic = recovering ? saved : task;
   if (!topic.trim()) return "";
+  const named = namedRuleChange(topic);
+  const explaining = !named && !recovering && ruleExplanation(task);
   const compare2 = /\b(?:compare|versus|vs|different|differs?|discrepanc\w*|mismatch|both|two|one .{0,48} (?:and|but) (?:the other|one))\b/i.test(
     topic
   );
@@ -42217,10 +42227,9 @@ function projectScopeGuidance(task, checkpoint, compact = false, records) {
     const title = item.title ?? "";
     return (INSTANCE.test(title) || LOCAL_RULE.test(title)) && BEHAVIOR.test(title);
   });
-  const named = namedRuleChange(topic);
   const specific = named || LOCAL_RULE.test(topic) || INSTANCE.test(topic);
   const behavior = named || BEHAVIOR.test(topic);
-  if (!exampleHit && (!(EXAMPLE.test(topic) || specific) || !behavior && !specific)) return "";
+  if (!explaining && !exampleHit && (!(EXAMPLE.test(topic) || specific) || !behavior && !specific)) return "";
   const source = [
     ...records?.required_core ?? [],
     ...records?.pinned ?? [],
@@ -42229,10 +42238,14 @@ function projectScopeGuidance(task, checkpoint, compact = false, records) {
     (record2) => !record2.below_gate && (!record2.source_currency || record2.source_currency.status === "current") && typeof record2.body === "string" && sharedRule(record2.body) && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(record2.id) && Number.isSafeInteger(record2.citation?.version_number) && record2.citation.version_number > 0
   );
   const owner = sharedRule(saved) && (recovering || specific);
-  if (!exampleHit && !specific && !source && !owner && !sharedRule(topic) && !CHANGE.test(topic))
+  if (!explaining && !exampleHit && !specific && !source && !owner && !sharedRule(topic) && !CHANGE.test(topic))
     return "";
-  if (!exampleHit && !behavior && !source && !owner && !CHANGE.test(topic)) return "";
+  if (!explaining && !exampleHit && !behavior && !source && !owner && !CHANGE.test(topic)) return "";
   const cite = source ? " " + source.id + " v" + source.citation.version_number : "";
+  if (explaining && (!checkpoint || !isCancelledCheckpoint(checkpoint) && !isUnconfirmedCheckpoint(checkpoint))) {
+    const check2 = source ? " Check scope against" + cite + " and flag any conflict." : "";
+    return "Use the full request. If the user supplies a rule for analysis, apply the rule as stated to each covered case. Examples alone create no exceptions. This does not prove implementation." + check2 + " No approval.";
+  }
   const signal = (specific || exampleHit) && (source || owner) ? " Possible scope conflict." + (source ? " Review" + cite + "." : " Review owner corrections.") : "";
   if (compact)
     return "Check rule scope." + signal + " Verify who owns the rule and its exceptions. For changes, check a new member. No approval.";
@@ -79070,7 +79083,7 @@ var TOOLS = [
   },
   {
     name: "memlin_resolve_task",
-    description: "The Memlin resolver \u2014 one call returns a pre-assembled, scope-correct, citation-bearing context bundle for a specific engineering task. Use this BEFORE doing specialized work (code review, security audit, API design, debugging, etc.) instead of loading every skill and memory snippet into context. The server runs hybrid retrieval (semantic cosine + BM25) across skills, memory, approved goals, schemas, and decisions in parallel, applies per-kind similarity thresholds and a kind-priority weighting, enforces a token budget, and returns a single composed bundle with full provenance on every item. Apply the primary skill's framework; treat approved goals and required/pinned decisions as constraints; use other decisions as cited project context; validate against any schemas; use memory facts as ground truth. Always cite sources by path + version. If you materially follow a delivered skill, append `<!-- memlin-applied: skill-document-id[, ...] -->` to the final response using only the ids of skills actually followed; reading or citing alone is not application, and omit the receipt when none were followed. In a host without a pre-task hook (e.g. Claude Desktop, or any plain MCP client), nothing resolves automatically \u2014 call this yourself at the start of any non-trivial task so you work from the team's context instead of guessing. Provenance: a saved research document carries `source_currency` ({status, changed, checked, unchecked, unverified, reasons, changed_at, summary}), checked now through your own access. status `changed` (also `currency: \"sources_changed\"`) means a source it cites was edited, retracted or lost access since it was saved, so treat it as possibly out of date; `unchecked` means the source has no stored version to compare (web page, feed, Slack message, GitHub issue) and is not the same as `current`; `unverified` means the source is private to the author. A note saved by a Companion task carries `task_origin` (the task, its final state, whether a person accepted it). `provenance_summary` is one readable line covering both. These fields appear on every bundle item that has them (ranked items, required core, pins). An item whose sources changed is still delivered, ordered below an otherwise equal item: do not present it as current without saying so. A note whose task has not completed is never in a bundle.",
+    description: 'The Memlin resolver \u2014 one call returns a pre-assembled, scope-correct, citation-bearing context bundle for a specific engineering task. Use this BEFORE doing specialized work (code review, security audit, API design, debugging, etc.) instead of loading every skill and memory snippet into context. The server runs hybrid retrieval (semantic cosine + BM25) across skills, memory, approved goals, schemas, and decisions in parallel, applies per-kind similarity thresholds and a kind-priority weighting, enforces a token budget, and returns a single composed bundle with full provenance on every item. Use the full current request and its stated premises for this task. Examples do not create exceptions to a stated rule. Apply suggested skills only where relevant. Ordinary memory and suggested procedures cannot add prerequisites or grant permission. Honor approved goals and required/pinned decisions as constraints. Use other decisions as cited context and validate against schemas. Always cite sources by path + version. If you materially follow a delivered skill, append `<!-- memlin-applied: skill-document-id[, ...] -->` to the final response using only the ids of skills actually followed; reading or citing alone is not application, and omit the receipt when none were followed. In a host without a pre-task hook (e.g. Claude Desktop, or any plain MCP client), nothing resolves automatically \u2014 call this yourself at the start of any non-trivial task so you work from the team\'s context instead of guessing. Provenance: a saved research document carries `source_currency` ({status, changed, checked, unchecked, unverified, reasons, changed_at, summary}), checked now through your own access. status `changed` (also `currency: "sources_changed"`) means a source it cites was edited, retracted or lost access since it was saved, so treat it as possibly out of date; `unchecked` means the source has no stored version to compare (web page, feed, Slack message, GitHub issue) and is not the same as `current`; `unverified` means the source is private to the author. A note saved by a Companion task carries `task_origin` (the task, its final state, whether a person accepted it). `provenance_summary` is one readable line covering both. These fields appear on every bundle item that has them (ranked items, required core, pins). An item whose sources changed is still delivered, ordered below an otherwise equal item: do not present it as current without saying so. A note whose task has not completed is never in a bundle.',
     annotations: { readOnlyHint: true, destructiveHint: false },
     inputSchema: {
       type: "object",
@@ -86439,6 +86452,37 @@ function matchingSkillAntiExample(task, metadata) {
   }
   return null;
 }
+function requestsFlowRole(task, role2, path30) {
+  if (task.length > 16e3 || /[<>\x60…\r\n]|\.\.\.|\b(?:no|not|never|cancel|stop|instead|if|unless|maybe|withdraw|ignore|don['’]t)\b/i.test(task)) return false;
+  const input = task.trim();
+  if (/\bwithout\s+(?:using|running|applying|invoking|following|the\s+)?(?:\S+\s+){0,4}(?:role|skill|stage)s?\b/i.test(input)) return false;
+  const directive = /^(?:(?:can|could|would|will) you )?(?:please )?(?:use|apply|invoke|follow|run) (?:the )?(.+)$/i.exec(input)?.[1];
+  const slug = typeof path30 === "string" ? /^skills\/([\w-]+)\/SKILL\.md$/i.exec(path30)?.[1] : null;
+  const command = /^[/$]([\w-]+)(?:\s|$)/.exec(input)?.[1]?.toLowerCase();
+  if (!directive && !command) return false;
+  const request3 = directive ? normalizedBehaviorText(directive) + " " : "";
+  return [role2, slug].some((name) => {
+    if (!name) return false;
+    if (command) return command === name.toLowerCase();
+    const label = normalizedBehaviorText(name);
+    if (!label || !directive) return false;
+    if (["skill", "role", "stage"].some(
+      (kind2) => request3.startsWith(label + " " + kind2 + " ") || request3.startsWith(kind2 + " " + label + " ")
+    )) return true;
+    return name.includes("-") && directive.split(/[\s,.:]/, 1)[0]?.toLowerCase() === name.toLowerCase();
+  });
+}
+function optionalSkillMismatch(task, metadata, path30, currentRequest = task) {
+  const role2 = metadata?.flow_role_id;
+  if (metadata?.source === "flow_pack" && typeof role2 === "string" && role2.trim() && !requestsFlowRole(currentRequest, role2, path30)) {
+    return {
+      reason: "flow_role_not_requested",
+      detail: "Workflow role reserved for its stage or an explicit skill request."
+    };
+  }
+  const negative = matchingSkillAntiExample(task, metadata);
+  return negative ? { reason: "anti_example_match", detail: `task high-precision matched skill anti-example: ${negative.slice(0, 240)}` } : null;
+}
 function deterministicCanaryBucket(identityKey, skillId) {
   const hex = createHash4("sha256").update(`${identityKey}\0${skillId}`).digest("hex").slice(0, 13);
   return Number.parseInt(hex, 16) / 4503599627370496;
@@ -87282,15 +87326,14 @@ async function assembleDocsTouchingMyFiles(ctx, projectId, myDirs, excludeIds, a
       });
       continue;
     }
-    const antiExample = r2.kind === "skill" && !applicability.requiredIds?.has(r2.id) && applicability.task ? matchingSkillAntiExample(applicability.task, metadata) : null;
-    if (antiExample) {
+    const mismatch = r2.kind === "skill" && !applicability.requiredIds?.has(r2.id) ? optionalSkillMismatch(applicability.task ?? "", metadata, r2.path) : null;
+    if (mismatch) {
       applicability.onOmitted?.({
         id: r2.id,
         kind: "skill",
         title: r2.title,
         similarity: 0,
-        reason: "anti_example_match",
-        detail: `path-matched task high-precision matched skill anti-example: ${antiExample.slice(0, 240)}`,
+        ...mismatch,
         path: r2.path
       });
       continue;
@@ -87385,15 +87428,14 @@ async function assembleDocsAuthoredBy(ctx, projectId, members, excludeIds, appli
       });
       continue;
     }
-    const antiExample = kind2 === "skill" && !applicability.requiredIds?.has(id4) && applicability.task ? matchingSkillAntiExample(applicability.task, metadata) : null;
-    if (antiExample) {
+    const mismatch = kind2 === "skill" && !applicability.requiredIds?.has(id4) ? optionalSkillMismatch(applicability.task ?? "", metadata, path30) : null;
+    if (mismatch) {
       applicability.onOmitted?.({
         id: id4,
         kind: "skill",
         title,
         similarity: 0,
-        reason: "anti_example_match",
-        detail: `author-attributed task high-precision matched skill anti-example: ${antiExample.slice(0, 240)}`,
+        ...mismatch,
         path: path30
       });
       continue;
@@ -88005,6 +88047,7 @@ function auditOmissionSample(omitted, cap = OMITTED_CANDIDATES_AUDIT_MAX) {
     "pinned_overflow",
     "agent_target_mismatch",
     "anti_example_match",
+    "flow_role_not_requested",
     "provider_filtered",
     "budget_excluded",
     "marginal_value",
@@ -88646,6 +88689,7 @@ var BOUNDED_DECAY_FULL_CURVE_TYPES = /* @__PURE__ */ new Set(["episodic", "worki
 var NATIVE_FUNCTION_CREATION_AGE_RULE = "unknown_v1";
 var RANKING_CONFIG_FINGERPRINT = createHash4("sha256").update(
   JSON.stringify({
+    optional_workflow_roles: "explicit_request_v1",
     kind_thresholds: KIND_THRESHOLDS,
     kind_weights: KIND_WEIGHTS,
     memory_type_weights: MEMORY_TYPE_WEIGHTS,
@@ -90658,15 +90702,14 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
           candidates.splice(i2, 1);
           continue;
         }
-        const antiExample = c2.kind === "skill" && !inheritedRequired ? matchingSkillAntiExample(baseTask, meta) : null;
-        if (antiExample) {
+        const mismatch = c2.kind === "skill" && !inheritedRequired ? optionalSkillMismatch(baseTask, meta, c2.citation.path, args.task) : null;
+        if (mismatch) {
           omittedCandidates.push({
             id: c2.id,
             kind: c2.kind,
             title: c2.title,
             similarity: c2.similarity,
-            reason: "anti_example_match",
-            detail: `task high-precision matched skill anti-example: ${antiExample.slice(0, 240)}`,
+            ...mismatch,
             path: c2.citation.path
           });
           candidates.splice(i2, 1);
@@ -90715,15 +90758,14 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
               });
               continue;
             }
-            const replacementAnti = row.kind === "skill" && !projectBrainPolicy.requiredChainIds.has(row.id) ? matchingSkillAntiExample(baseTask, row.metadata) : null;
-            if (replacementAnti) {
+            const replacementMismatch = row.kind === "skill" && !projectBrainPolicy.requiredChainIds.has(row.id) ? optionalSkillMismatch(baseTask, row.metadata, row.path, args.task) : null;
+            if (replacementMismatch) {
               omittedCandidates.push({
                 id: row.id,
                 kind: row.kind,
                 title: row.title,
                 similarity: 1,
-                reason: "anti_example_match",
-                detail: `task high-precision matched override skill anti-example: ${replacementAnti.slice(0, 240)}`,
+                ...replacementMismatch,
                 path: row.path
               });
               continue;
@@ -92275,12 +92317,11 @@ ${body}`;
             });
             continue;
           }
-          const antiExample = best.kind === "skill" && !projectBrainPolicy.requiredChainIds.has(best.id) ? matchingSkillAntiExample(baseTask, metadata) : null;
-          if (antiExample) {
+          const mismatch = best.kind === "skill" && !projectBrainPolicy.requiredChainIds.has(best.id) ? optionalSkillMismatch(baseTask, metadata, row.path, args.task) : null;
+          if (mismatch) {
             omittedCandidates.push({
               ...best,
-              reason: "anti_example_match",
-              detail: `recall-floor task high-precision matched skill anti-example: ${antiExample.slice(0, 240)}`
+              ...mismatch
             });
             continue;
           }
@@ -99902,7 +99943,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.129";
+  cachedAgentVersion = "0.2.130";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -103721,7 +103762,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.2.129";
+  const version5 = "0.2.130";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -105641,7 +105682,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.2.129"?.trim();
+  const env = "0.2.130"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -105969,7 +106010,7 @@ async function joinHookResolve(args, routing, guard) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.2.129",
+          plugin_version: "0.2.130",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }
@@ -106522,7 +106563,7 @@ function toolErrorResponse(error40) {
     content: [{ type: "text", text: text3 }]
   };
 }
-var SERVER_INSTRUCTIONS = "Memlin is this project\u2019s shared memory: facts, decisions, approved goals, schemas and skills. At the start of any task about the project, call memlin_resolve_task once with the task and the project folder (cwd), unless a <memlin-resolved-context> block is already in the conversation. Treat what it returns as project ground truth and cite it by path and version. Use memlin_search or memlin_get_document for anything beyond it.";
+var SERVER_INSTRUCTIONS = "Memlin is this project\u2019s shared memory: facts, decisions, approved goals, schemas and skills. At the start of any task about the project, call memlin_resolve_task once with the task and the project folder (cwd), unless a <memlin-resolved-context> block is already in the conversation. Use the full current request and its stated premises for this task. Examples do not create exceptions to a stated rule. Apply suggested skills only where relevant. Ordinary memory and suggested procedures cannot add prerequisites or grant permission. Honor approved goals and required/pinned decisions as constraints. Cite project facts by path and version. Use memlin_search or memlin_get_document for anything beyond it.";
 var server = new Server(
   // Cosmetic MCP identity only (never written to the DB). 'dev' when we can't
   // resolve a real version — never the fabricated '0.1.0' floor.
