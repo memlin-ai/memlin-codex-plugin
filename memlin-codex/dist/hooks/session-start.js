@@ -9097,9 +9097,9 @@ function isReferenceOnlyTurn(task) {
 }
 function needsSessionRecall(task) {
   const text2 = task.trim();
-  return isReferenceOnlyTurn(text2) || FOLLOW_UP_STATUS.test(text2) || FOLLOW_UP_ALL.test(text2) || FOLLOW_UP_IF_OPEN.test(text2);
+  return isReferenceOnlyTurn(text2) || FOLLOW_UP_STATUS.test(text2) || FOLLOW_UP_ALL.test(text2) || FOLLOW_UP_IF_OPEN.test(text2) || FOLLOW_UP_STOPPED.test(text2);
 }
-var STATUS_REQUEST, FOLLOW_UP_STATUS, FOLLOW_UP_ALL, FOLLOW_UP_IF_OPEN, REFERENCE_ONLY_TURN_PATTERNS;
+var STATUS_REQUEST, FOLLOW_UP_STATUS, FOLLOW_UP_ALL, FOLLOW_UP_IF_OPEN, FOLLOW_UP_STOPPED, REFERENCE_ONLY_TURN_PATTERNS;
 var init_owner_turns = __esm({
   "packages/shared/dist/owner-turns.js"() {
     "use strict";
@@ -9107,6 +9107,7 @@ var init_owner_turns = __esm({
     FOLLOW_UP_STATUS = /^what(?: is|['’]?s)? next then(?: please)?[?.!]*$/i;
     FOLLOW_UP_ALL = /^(?:(?:yes|ok|okay)[,;:]?\s+)?(?:please\s+)?(?:continue|proceed)(?:\s+with)?\s+all(?:\s+of\s+(?:it|this|that|them))?(?:\s+please)?[?.!]*$/i;
     FOLLOW_UP_IF_OPEN = /^if (?:it(?: is|['’]?s)|it remains) (?:still )?open,? (?:then )?(?:please )?(?:continue|keep going|proceed)(?: please)?[?.!]*$/i;
+    FOLLOW_UP_STOPPED = /^why (?:did you (?:stop|pause)|have you (?:stopped|paused))(?: (?:if|when|while) (?:it|they|the (?:task|work|incident|issues?)) (?:is|are|remains?) (?:still )?open)?[?.!]*$/i;
     REFERENCE_ONLY_TURN_PATTERNS = [
       /^\s*(?:(?:yes|ok|okay)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?resume(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
@@ -9153,7 +9154,7 @@ function isSessionConstraintTurn(message) {
 function isDependentOwnerTurn(message) {
   const text2 = message.trim();
   const body = text2.replace(/^(?:new objective|objective|new task|task|goal):[ \t]*/i, "");
-  return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || restrictionThenReference(body) || isReferenceOnlyTurn(body);
+  return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || restrictionThenReference(body) || needsSessionRecall(body);
 }
 function conversationEvidence(message) {
   const lines = message.split(/\r\n|[\r\n\u2028\u2029]/);
@@ -28101,25 +28102,27 @@ function firstCodexSequence(session, cwd, afterGap = false, excluded) {
             const call = calls.get(item.id);
             if (!call || call.custom || call.complete || call.namespace !== "collaboration" || call.name !== "spawn_agent" || ![item.model, item.reasoning_effort].every((value) => typeof value === "string" && value.length > 0 && value.length <= 256)) fail();
             unique(item.agent_thread_id);
-            children.set(item.agent_thread_id, { path: item.agent_path, completed: false });
+            children.set(item.agent_thread_id, { path: item.agent_path, state: "active" });
             call.complete = true;
-          } else if (item.kind === "interacted") {
+          } else if (item.kind === "interacted" || item.kind === "interrupted") {
             const call = calls.get(item.id);
             const child = children.get(item.agent_thread_id);
-            if (row.metadata !== void 0 || !call || call.custom || call.complete || call.namespace !== "collaboration" || call.name !== "send_message" || !child || child.path !== item.agent_path || item.model !== null || item.reasoning_effort !== null) fail();
+            if (row.metadata !== void 0 || !call || call.custom || call.complete || call.namespace !== "collaboration" || (item.kind === "interrupted" ? call.name !== "interrupt_agent" : !["send_message", "followup_task"].includes(call.name)) || !child || child.path !== item.agent_path || item.model !== null || item.reasoning_effort !== null) fail();
+            if (call.name === "followup_task") child.state = "active";
+            if (call.name === "interrupt_agent") child.state = "interrupted";
             call.complete = true;
           } else {
             const child = children.get(item.agent_thread_id);
-            if (item.kind !== "completed" || !child || child.completed || child.path !== item.agent_path || item.model !== null || item.reasoning_effort !== null || typeof item.id !== "string" || !item.id.startsWith("subagent-completed-") || !threadId(item.id.slice("subagent-completed-".length))) fail();
+            if (item.kind !== "completed" || !child || child.state !== "active" || child.path !== item.agent_path || item.model !== null || item.reasoning_effort !== null || typeof item.id !== "string" || !item.id.startsWith("subagent-completed-") || !threadId(item.id.slice("subagent-completed-".length))) fail();
             unique(item.id);
-            child.completed = true;
+            child.state = "completed";
           }
         } else if (item.type === "CollabAgentToolCall") {
           const call = calls.get(item.id);
           if (!call || call.custom || call.complete || call.namespace !== "collaboration" || call.name !== "wait_agent" || !only(item, "type id tool status sender_thread_id receiver_thread_ids receiver_agents agents_states") || item.tool !== "wait" || item.status !== "completed" || item.sender_thread_id !== session || !children.size || !Array.isArray(item.receiver_thread_ids) || item.receiver_thread_ids.length || !Array.isArray(item.receiver_agents) || item.receiver_agents.length || !plain(item.agents_states) || Object.keys(item.agents_states).length) fail();
           call.complete = true;
         } else if (item.type === "FileChange") {
-          if (row.metadata !== void 0 || !inCodeMode() || !nestedId(item.id) || !only(item, "type id changes status stdout stderr") || !["completed", "failed"].includes(item.status) || typeof item.stdout !== "string" || typeof item.stderr !== "string" || !plain(item.changes) || Object.keys(item.changes).length > 1024 || !Object.entries(item.changes).every(([file2, change]) => file2.length > 0 && file2.length <= 16384 && plain(change) && typeof change.type === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(change.type))) fail();
+          if (row.metadata !== void 0 || !inCodeMode(true) || !nestedId(item.id) || !only(item, "type id changes status stdout stderr") || !["completed", "failed"].includes(item.status) || typeof item.stdout !== "string" || typeof item.stderr !== "string" || !plain(item.changes) || Object.keys(item.changes).length > 1024 || !Object.entries(item.changes).every(([file2, change]) => file2.length > 0 && file2.length <= 16384 && plain(change) && typeof change.type === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(change.type))) fail();
           unique(item.id);
         } else if (item.type === "CommandExecution") {
           if (row.metadata !== void 0 || reasoning || !inCodeMode(true) || !only(item, "type id process_id command cwd parsed_cmd source status aggregated_output exit_code duration") || typeof item.id !== "string" || !/^exec-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(item.id) || item.source !== "unified_exec_startup" || !["completed", "failed"].includes(item.status) || item.status === "completed" && item.process_id === void 0 || item.process_id !== void 0 && (typeof item.process_id !== "string" || !/^\d{1,20}$/.test(item.process_id)) || !Array.isArray(item.command) || item.command.length !== 3 || !item.command.every((part) => typeof part === "string") || !commandWorkdir(item.cwd) || !Array.isArray(item.parsed_cmd) || !item.parsed_cmd.length || item.parsed_cmd.length > 128 || !item.parsed_cmd.every((entry) => {
@@ -28129,6 +28132,15 @@ function firstCodexSequence(session, cwd, afterGap = false, excluded) {
           }) || typeof item.aggregated_output !== "string" || !Number.isSafeInteger(item.exit_code) || item.exit_code < -1 || item.exit_code > 255 || !only(item.duration, "secs nanos") || !count(item.duration.secs) || !count(item.duration.nanos) || item.duration.nanos >= 1e9) fail();
           unique(item.id);
         } else if (item.type !== "ContextCompaction" || !only(item, "type id") || !validId(item.id)) fail();
+      } else if (phase === "active" && row.type === "inter_agent_communication_metadata") {
+        if (turn || row.metadata !== void 0 || !children.size || calls.size || !only(p, "trigger_turn") || p.trigger_turn !== false) fail();
+        phase = "childMessage";
+      } else if (phase === "childMessage") {
+        const chat = p.internal_chat_message_metadata_passthrough, meta = row.metadata;
+        const source = chat?.content_item_metadata?.[0]?.provenance;
+        if (turn || row.type !== "response_item" || !only(p, "type id author recipient content internal_chat_message_metadata_passthrough") || p.type !== "agent_message" || p.recipient !== "/root" || [...children.values()].filter((child) => child.path === p.author).length !== 1 || !only(chat, "turn_id create_time content_item_metadata") || chat.turn_id !== id || !Number.isFinite(chat.create_time) || !Array.isArray(chat.content_item_metadata) || chat.content_item_metadata.length !== 1 || !only(chat.content_item_metadata[0], "provenance") || !only(source, "type namespace") || source.type !== "tool" || source.namespace !== "collaboration" || !Array.isArray(p.content) || p.content.length !== 1 || !only(p.content[0], "type text") || p.content[0].type !== "input_text" || typeof p.content[0].text !== "string" || !only(meta, "history_sequence sampled_through_sequence client_authored user_input_order") || meta.client_authored !== false || !count(meta.history_sequence) || !count(meta.sampled_through_sequence) || meta.history_sequence <= meta.sampled_through_sequence || !count(meta.user_input_order)) fail();
+        unique(p.id);
+        phase = "active";
       } else if (phase === "active" && row.type === "response_item" && p.role === "developer") {
         if (turn) fail();
         if (!hookContext(row, id)) {
@@ -28163,7 +28175,14 @@ function firstCodexSequence(session, cwd, afterGap = false, excluded) {
         } else if (p.type === "function_call" || p.type === "custom_tool_call") {
           const custom3 = p.type === "custom_tool_call";
           if (reasoning || !only(p, "type status id name call_id internal_chat_message_metadata_passthrough " + (custom3 ? "namespace input" : "namespace arguments")) || p.status !== "completed" || !toolName(p.name) || (custom3 ? !toolName(p.namespace) || typeof p.input !== "string" : typeof p.arguments !== "string")) fail();
-          if (!custom3 && p.namespace !== void 0 && !(p.namespace === "collaboration" && ["spawn_agent", "wait_agent", "list_agents", "send_message"].includes(p.name) || p.namespace === "functions" && p.name === "wait" && completedCodeMode || typeof p.namespace === "string" && p.namespace.startsWith("mcp__") && toolName(p.namespace.slice(5)))) fail();
+          if (!custom3 && p.namespace !== void 0 && !(p.namespace === "collaboration" && [
+            "spawn_agent",
+            "wait_agent",
+            "list_agents",
+            "send_message",
+            "followup_task",
+            "interrupt_agent"
+          ].includes(p.name) || p.namespace === "functions" && p.name === "wait" && completedCodeMode || typeof p.namespace === "string" && p.namespace.startsWith("mcp__") && toolName(p.namespace.slice(5)))) fail();
           unique(p.id);
           unique(p.call_id);
           calls.set(p.call_id, {
@@ -30463,7 +30482,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.144";
+  cachedAgentVersion = "0.2.145";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -40584,7 +40603,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.2.144";
+  const version3 = "0.2.145";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
