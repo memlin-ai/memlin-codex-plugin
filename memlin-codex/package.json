@@ -1,6 +1,6 @@
 {
   "name": "@memlin/codex-plugin-bundle",
-  "version": "0.2.139",
+  "version": "0.2.140",
   "type": "module",
   "private": true
 }
