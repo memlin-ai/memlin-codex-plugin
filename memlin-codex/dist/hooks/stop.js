@@ -29198,8 +29198,15 @@ async function unchangedTranscript(handle, transcriptPath, before) {
 function sameTranscript(before, stat) {
   return stat.isFile() && stat.dev === before.dev && stat.ino === before.ino && stat.size === before.size && stat.mtimeMs === before.mtimeMs && stat.ctimeMs === before.ctimeMs;
 }
+function sameCaptureFile(before, next) {
+  return next.isFile() && before.dev === next.dev && before.ino === next.ino && before.mode === next.mode && before.nlink === next.nlink && before.uid === next.uid && before.gid === next.gid && before.birthtimeMs === next.birthtimeMs;
+}
 function changedMetadataOnly(before, next) {
-  return next.isFile() && before.dev === next.dev && before.ino === next.ino && before.mode === next.mode && before.nlink === next.nlink && before.uid === next.uid && before.gid === next.gid && before.birthtimeMs === next.birthtimeMs && before.size === next.size && before.mtimeMs === next.mtimeMs && before.ctimeMs !== next.ctimeMs;
+  return sameCaptureFile(before, next) && before.size === next.size && before.mtimeMs === next.mtimeMs && before.ctimeMs !== next.ctimeMs;
+}
+var MAX_CODEX_PROGRESS_BYTES = 32 * 1024;
+function boundedAppend(before, next, limit = MAX_CODEX_PROGRESS_BYTES) {
+  return next.size > before.size && next.size - before.size <= limit && sameCaptureFile(before, next);
 }
 var HASH_CHUNK_BYTES = 1024 * 1024;
 async function fingerprintPrefix(handle, bytes, throughLineFeed, signal) {
@@ -29553,6 +29560,14 @@ var ActiveOwnerTurnError = class extends CaptureVerificationError {
     const proof = activeFiles.get(this);
     return !!proof && this.evidence.source.transcript === digest2(path6.resolve(file2)) && sameTranscript(proof.stat, await fs5.lstat(file2));
   }
+  // Eligibility for a fresh full proof only. The caller must bind that
+  // proof to both the original owner turn and this intermediate prefix.
+  async canRecheckAppend(file2) {
+    const proof = activeFiles.get(this);
+    if (proof?.host !== "codex" || process.env.MEMLIN_HOST !== "codex" || this.evidence.source.bytes !== proof.stat.size || this.evidence.source.transcript !== digest2(path6.resolve(file2))) return false;
+    const next = await fs5.lstat(file2).catch(() => null);
+    return !!next && boundedAppend(proof.stat, next);
+  }
 };
 var OWNER_HISTORY_LIMIT = 384;
 function ownerHistory(sources, covered) {
@@ -29874,7 +29889,8 @@ function passiveCodexRows(bytes, prior, active2, binding) {
     return false;
   }
 }
-async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd, beforeResolve, currentPrompt, nativeIdentity, openTurn, recheck) {
+async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd, beforeResolve, currentPrompt, nativeIdentity, openTurn, recheck, legacyRead) {
+  const boundPrefix = legacyRead === "bound-prefix" && !!signal && !beforeResolve && !currentPrompt && !nativeIdentity && !openTurn && !recheck && sources.length === 1 && process.env.MEMLIN_HOST === "codex";
   if (beforeResolve) signal = turnReadSignal(signal);
   if (nativeTranscriptConflict(process.env.MEMLIN_HOST, transcriptPath, sessionId))
     throw new CaptureVerificationError();
@@ -29904,7 +29920,7 @@ async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, 
     if (recheck && prefix) {
       const original = activeFiles.get(recheck);
       const before = original?.stat;
-      if (!beforeResolve || !original || !before || original.sessionId !== sessionId || original.host !== process.env.MEMLIN_HOST || prefix.bytes <= covered || before.size !== prefix.bytes || stat.size < prefix.bytes || before.dev !== stat.dev || before.ino !== stat.ino || before.birthtimeMs !== stat.birthtimeMs || before.uid !== stat.uid || before.gid !== stat.gid || before.mode !== stat.mode || before.nlink !== stat.nlink || stat.size > prefix.bytes && (original.host !== "codex" || stat.size - prefix.bytes > 32 * 1024))
+      if (!beforeResolve || !original || !before || original.sessionId !== sessionId || original.host !== process.env.MEMLIN_HOST || prefix.bytes <= covered || before.size !== prefix.bytes || stat.size < prefix.bytes || !sameCaptureFile(before, stat) || stat.size > prefix.bytes && (original.host !== "codex" || stat.size - prefix.bytes > MAX_CODEX_PROGRESS_BYTES))
         throw new CaptureVerificationError();
       checks.push(prefix);
     }
@@ -29967,10 +29983,12 @@ async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, 
       throw new Error("Recovery transcript changed");
     signal?.throwIfAborted();
     if (!await unchangedTranscript(handle, transcriptPath, stat)) {
-      if (beforeResolve && !recheck && !earlier && !cursor && !hasIndependentReceipt(nativeIdentity)) {
+      const activeRetry = !!recheck && !openTurn && sources.length === 1 && process.env.MEMLIN_HOST === "codex";
+      if (!earlier && !cursor && !hasIndependentReceipt(nativeIdentity) && (boundPrefix || beforeResolve && (!recheck || activeRetry))) {
         const next = await handle.stat();
-        const append = !missed && next.size > stat.size && next.size - stat.size <= TRANSCRIPT_SCAN_BYTES && next.dev === stat.dev && next.ino === stat.ino;
-        if ((append || changedMetadataOnly(stat, next)) && await unchangedTranscript(handle, transcriptPath, next))
+        const limit = boundPrefix || activeRetry ? MAX_CODEX_PROGRESS_BYTES : TRANSCRIPT_SCAN_BYTES;
+        const append = !missed && boundedAppend(stat, next, limit);
+        if ((append || !recheck && changedMetadataOnly(stat, next)) && await unchangedTranscript(handle, transcriptPath, next))
           return inspect(next, verified);
       }
       throw new Error("Recovery transcript changed");
@@ -30932,7 +30950,7 @@ var CheckpointInputJournal = class extends CheckpointJournal {
       });
   }
 };
-async function selectNativeCheckpointIdentity(base, host, transcriptPath, signal, cwd, allowIndependent = false) {
+async function selectNativeCheckpointIdentity(base, host, transcriptPath, signal, cwd, allowIndependent = false, verifyActiveSuffix = false) {
   signal?.throwIfAborted();
   const checkpointId = nativeCheckpointId(base, host);
   if (base.checkpointId !== void 0 && base.checkpointId !== checkpointId)
@@ -31001,7 +31019,20 @@ async function selectNativeCheckpointIdentity(base, host, transcriptPath, signal
     const sources = pending.map(({ source }) => source);
     if (receipt) sources.push(receipt.source);
     if (restart) sources.push(restart);
-    await verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd);
+    const bound = verifyActiveSuffix && host === "codex" && signal && projectId && receipt && !held && !reserved && sources.length === 1;
+    await verifyCaptureSources(
+      transcriptPath,
+      sessionId,
+      sources,
+      signal,
+      cwd,
+      void 0,
+      void 0,
+      void 0,
+      void 0,
+      void 0,
+      bound ? "bound-prefix" : void 0
+    );
   }
   signal?.throwIfAborted();
   return legacy.identity;
@@ -31543,7 +31574,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.138";
+  cachedAgentVersion = "0.2.139";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -43713,7 +43744,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.2.138";
+  const version3 = "0.2.139";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {

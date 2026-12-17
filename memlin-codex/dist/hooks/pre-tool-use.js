@@ -28134,6 +28134,7 @@ function applyAccountPolicy(state, accountId, header, now, levelHeader) {
   }
   return true;
 }
+var MAX_CODEX_PROGRESS_BYTES = 32 * 1024;
 var HASH_CHUNK_BYTES = 1024 * 1024;
 var cursorFooter = Buffer.from('\n{"type":"turn_ended","status":"success"}\n');
 var MAX_CURSOR_COMPLETION_BYTES = 256 * 1024 * 1024;
@@ -28155,7 +28156,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.138";
+  cachedAgentVersion = "0.2.139";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -32270,7 +32271,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version2 = "0.2.138";
+  const version2 = "0.2.139";
   return typeof version2 === "string" && VERSION.test(version2) ? version2 : null;
 }
 async function reportPluginRuntime(report) {
