@@ -27905,7 +27905,7 @@ import os9 from "node:os";
 
 // packages/plugin-core/dist/capture-gap.js
 init_dist();
-import { createHash as createHash2, randomUUID as randomUUID4 } from "node:crypto";
+import { createHash as createHash3, randomUUID as randomUUID4 } from "node:crypto";
 import { constants, promises as fs5, readdirSync } from "node:fs";
 import os7 from "node:os";
 import path8 from "node:path";
@@ -27978,10 +27978,137 @@ async function revokeResolveAccess(access) {
     await resetContextGeneration(accessIdentity(access.key));
 }
 
+// packages/plugin-core/dist/covered-identities.js
+import { createHash as createHash2 } from "node:crypto";
+var KEY_BYTES = 26;
+var SLOT_BYTES = 4096;
+var MAX_IDS = 262144;
+var key = /^"(?:(?:u|\\u0075){2})?(?:i|\\u0069)(?:d|\\u0064)"$/;
+var gapKeys = /* @__PURE__ */ new Set(["id", "uuid", "message_id", "turn_id", "root_turn_id"]);
+var MAX_GAP_IDS = 4096;
+var GAP_DIGEST_LENGTH = 32;
+var whitespace = (b) => b === 32 || b === 9 || b === 13 || b === 10;
+var digest = (id) => createHash2("sha256").update(id).digest("hex");
+function coveredIdentities(native = false) {
+  const { consume, possible } = scanIdentities(false, native);
+  return { consume, possible };
+}
+function readCodexGapVeto(encoded) {
+  if (typeof encoded !== "string" || encoded.length > MAX_GAP_IDS * GAP_DIGEST_LENGTH || encoded.length % GAP_DIGEST_LENGTH !== 0 || /[^a-f0-9]/.test(encoded))
+    throw new Error("Unverified native identities");
+  const ids = /* @__PURE__ */ new Set();
+  let previous = "";
+  for (let i = 0; i < encoded.length; i += GAP_DIGEST_LENGTH) {
+    const value = encoded.slice(i, i + GAP_DIGEST_LENGTH);
+    if (value <= previous) throw new Error("Unverified native identities");
+    ids.add(value);
+    previous = value;
+  }
+  return (id) => ids.has(digest(id).slice(0, GAP_DIGEST_LENGTH));
+}
+function scanIdentities(gap, native = gap) {
+  const keyBytes = native ? "root_turn_id".length * 6 + 2 : KEY_BYTES;
+  const overlap = keyBytes + SLOT_BYTES;
+  const ids = /* @__PURE__ */ new Set();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let uncertain = false;
+  let incomplete = false;
+  let carry = Buffer.alloc(0);
+  let resume = 0;
+  function scan(bytes, start) {
+    incomplete = false;
+    for (let i = bytes.indexOf(34, start); i >= 0; i = bytes.indexOf(34, i + 1)) {
+      if (bytes[i - 1] !== 100 && bytes[i - 1] !== 52) continue;
+      let colon = i + 1;
+      while (colon < bytes.length && whitespace(bytes[colon])) colon++;
+      if (colon < bytes.length && bytes[colon] !== 58) continue;
+      const open = bytes.lastIndexOf(34, i - 1);
+      if (open < 0 || bytes[open - 1] === 92 || i - open >= keyBytes) continue;
+      if (native) {
+        const name = bytes.toString("latin1", open + 1, i).replace(/\\u([a-fA-F0-9]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+        if (!gapKeys.has(name)) continue;
+      } else if (!key.test(bytes.toString("latin1", open, i + 1))) continue;
+      const limit = Math.min(bytes.length, i + SLOT_BYTES);
+      if (colon - i >= SLOT_BYTES) throw Error();
+      if (colon === bytes.length) {
+        if (gap) incomplete = true;
+        return i;
+      }
+      let first = colon + 1;
+      while (first < limit && whitespace(bytes[first])) first++;
+      if (first < limit && bytes[first] !== 34) {
+        const next = String.fromCharCode(bytes[first]);
+        if (!"-0123456789ntf{[".includes(next)) throw Error();
+        if (gap && next !== "{" && next !== "[") {
+          let end = first;
+          while (end < limit && !whitespace(bytes[end]) && ![44, 93, 125].includes(bytes[end])) end++;
+          if (end === limit) {
+            if (limit - i >= SLOT_BYTES) throw Error();
+            incomplete = true;
+            return i;
+          }
+          JSON.parse(decoder.decode(bytes.subarray(first, end)));
+        }
+        continue;
+      }
+      let last = first;
+      while ((last = bytes.indexOf(34, last + 1)) >= 0 && last < limit) {
+        let before = last - 1;
+        while (bytes[before] === 92) before--;
+        if ((last - 1 - before) % 2 === 0) break;
+      }
+      if (last < 0 || last >= limit || gap && last + 1 === bytes.length) {
+        if (bytes.length - i >= SLOT_BYTES) throw Error();
+        incomplete = true;
+        return i;
+      }
+      if (gap && !whitespace(bytes[last + 1]) && ![44, 93, 125].includes(bytes[last + 1])) throw Error();
+      const value = JSON.parse(decoder.decode(bytes.subarray(first, last + 1)));
+      if (gap && !value) throw Error();
+      if (value) ids.add(gap ? digest(value).slice(0, GAP_DIGEST_LENGTH) : digest(value));
+      if (ids.size > (gap ? MAX_GAP_IDS : MAX_IDS)) throw Error();
+      i = last;
+    }
+    return bytes.length;
+  }
+  return {
+    consume(chunk) {
+      if (!chunk.length || uncertain) return;
+      try {
+        let bytes = chunk;
+        let start = 0;
+        if (carry.length) {
+          const joined = Buffer.concat([carry, chunk.subarray(0, overlap)]);
+          if (chunk.length <= overlap) {
+            bytes = joined;
+            start = resume;
+          } else {
+            start = scan(joined, resume) - carry.length;
+          }
+        }
+        const next = scan(bytes, start);
+        const keep = Math.max(0, next - keyBytes);
+        carry = Buffer.from(bytes.subarray(keep));
+        resume = next - keep;
+      } catch {
+        uncertain = true;
+        carry = Buffer.alloc(0);
+      }
+    },
+    // Call after the covered range is complete. Uncertain is never absence.
+    possible(id) {
+      return uncertain || incomplete || ids.has(digest(id));
+    },
+    encode() {
+      return uncertain || incomplete ? "!" : [...ids].sort().join("");
+    }
+  };
+}
+
 // packages/plugin-core/dist/capture-gap.js
 var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. If the task is unclear, ask the owner to restate the objective, current rules, restrictions and next step together. For a new assignment, start with \u201CNew objective:\u201D and include the full scope. If verification keeps failing, start a new session with those instructions. Do not repeat memlin_resolve_task. Only after confirming the account and project, use permitted project-scoped Memlin reads to check the current overview, feature ownership, affected functions and exceptions. Report access denials.";
 var INCOMPLETE_CHECKPOINT_CONTEXT = "<memlin-context-incomplete>\n" + INCOMPLETE_CHECKPOINT_MESSAGE + "\n</memlin-context-incomplete>\n";
-var hash = (value) => createHash2("sha256").update(JSON.stringify(value)).digest("hex");
+var hash = (value) => createHash3("sha256").update(JSON.stringify(value)).digest("hex");
 var folder = (session) => path8.join(os7.homedir(), ".config", "memlin", "checkpoint-gaps", hash(session));
 var active = (host, file2) => file2.startsWith(hash(host) + ".") && !file2.endsWith(".sealed");
 function hasCaptureGap(host, sessionId) {
@@ -28022,7 +28149,7 @@ async function entries(session) {
     throw error40;
   }
 }
-async function read(session, file2) {
+async function read(session, file2, canonical = false) {
   if (!/^[a-f0-9]{64}\.[a-f0-9-]{36}\.(gap|sealed)$/.test(file2))
     throw new Error("Incomplete capture boundary");
   const input = await fs5.open(
@@ -28032,8 +28159,9 @@ async function read(session, file2) {
   try {
     const stat = await input.stat();
     if (!stat.isFile() || stat.size > 2048) throw new Error("Invalid capture boundary");
-    const record2 = JSON.parse(await input.readFile("utf8"));
-    if (record2?.format !== 1 || !record2.floor || !/^[a-f0-9]{64}$/.test(record2.scope))
+    const text2 = await input.readFile("utf8");
+    const record2 = JSON.parse(text2);
+    if (canonical && JSON.stringify(record2) !== text2 || record2?.format !== 1 || !record2.floor || !/^[a-f0-9]{64}$/.test(record2.scope))
       throw new Error("Invalid capture boundary");
     return record2;
   } finally {
@@ -28050,6 +28178,21 @@ async function readSeries(names, check2, signal) {
 }
 async function excludedFloors(session) {
   return readSeries(await entries(session), async (file2) => (await read(session, file2)).floor);
+}
+async function codexIncompleteContext(session) {
+  if (!session || process.env.MEMLIN_HOST !== "codex" || process.env.MEMLIN_SESSION_ID !== session)
+    return INCOMPLETE_CHECKPOINT_CONTEXT;
+  try {
+    const names = (await entries(session)).filter((n) => active("codex", n));
+    if (names.length < 2) return INCOMPLETE_CHECKPOINT_CONTEXT;
+    const markers = await readSeries(names, (n) => read(session, n, true));
+    const floors = markers.map((m) => m.floor).sort((a, b) => a.bytes - b.bytes);
+    if (floors.slice(1).some((floor, i) => floor.codexVeto?.from !== hash(floors[i]))) {
+      return "<memlin-context-incomplete>\nMemlin cannot verify which messages were already used between interruptions. Start a new session. Ask the owner to restate the objective, current rules, restrictions and next step together. Do not resume from this thread, a summary or a pointer. Do not repeat memlin_resolve_task. Confirm the account and project before reading project guidance. Report access denials.\n</memlin-context-incomplete>\n";
+    }
+  } catch {
+  }
+  return INCOMPLETE_CHECKPOINT_CONTEXT;
 }
 var samples = /* @__PURE__ */ new WeakMap();
 function rememberGapSample(floor, stat) {
@@ -28078,7 +28221,7 @@ async function primaryFile(host, session, file2, before) {
     return {
       path: hash(file2),
       file: hash([stat.dev, stat.ino]),
-      prefix: createHash2("sha256").update(chunk).digest("hex")
+      prefix: createHash3("sha256").update(chunk).digest("hex")
     };
   } finally {
     await input.close();
@@ -28099,6 +28242,73 @@ async function independentGapSnapshot(identity, host, file2) {
     if (check2 !== hash([name, record2, facts]) || facts.primary !== hash(sessionId) || ![projectId, null].some((project) => facts.actor === hash([serviceUrl, userId, accountId, project])) || record2.route !== null && record2.route !== hash([accountId, projectId]) || ![facts.path, facts.file, facts.prefix].every((fact) => /^[a-f0-9]{64}$/.test(fact)) || facts.path === target.path || facts.file === target.file || facts.prefix === target.prefix) return null;
   }
   return hash([target, records]);
+}
+var validHash = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+function vetoDigest(binding2, floor, from, body) {
+  return hash([
+    "codex-gap-v1",
+    binding2.sessionId,
+    binding2.scope,
+    binding2.workspace,
+    binding2.route,
+    from,
+    floor.bytes,
+    floor.sha256,
+    body
+  ]);
+}
+async function vetoDirectory(session, create) {
+  const base = path8.join(os7.homedir(), ".config", "memlin", "checkpoint-veto");
+  const dir = path8.join(base, hash(session));
+  for (const folder2 of [base, dir]) {
+    if (create) await fs5.mkdir(folder2, { mode: 448 }).catch((error40) => {
+      if (error40.code !== "EEXIST") throw error40;
+    });
+    const stat = await fs5.lstat(folder2);
+    if (!stat.isDirectory() || stat.mode & 63) throw new Error("Unverified veto directory");
+  }
+  return dir;
+}
+async function loadVeto(scope, floor) {
+  const link = floor.codexVeto;
+  if (!link || Object.keys(link).length !== 2 || !validHash(link.from) || !validHash(link.digest))
+    throw new Error("Invalid veto");
+  const file2 = path8.join(await vetoDirectory(scope.sessionId, false), link.digest);
+  const input = await fs5.open(file2, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stamp = (stat) => {
+      if (!stat.isFile() || stat.nlink !== 1n || stat.size > 131072n || (stat.mode & 0o777n) !== 0o600n)
+        throw new Error("Invalid veto file");
+      return hash([stat.dev, stat.ino, stat.size, stat.ctimeNs, stat.mtimeNs].map(String));
+    };
+    const before = stamp(await input.stat({ bigint: true }));
+    const body = await input.readFile("utf8");
+    if (vetoDigest(scope, floor, link.from, body) !== link.digest || stamp(await input.stat({ bigint: true })) !== before || stamp(await fs5.lstat(file2, { bigint: true })) !== before) throw new Error("Veto changed");
+    return { stamp: before, matches: readCodexGapVeto(body) };
+  } finally {
+    await input.close();
+  }
+}
+async function sealedCodexVeto(sessionId, file2, identity, signal) {
+  const actor = identity;
+  const route = actor?.accountId && [actor.accountId, actor.projectId ?? null];
+  const names = (await entries(sessionId)).filter((n) => n.startsWith(hash("codex") + ".") && n.endsWith(".sealed"));
+  const records = await readSeries(names, (n) => read(sessionId, n), signal);
+  const parents = new Set(records.map((r) => hash(r.floor)));
+  const checks = [];
+  for (const [i, item] of records.entries()) {
+    signal?.throwIfAborted();
+    const floor = item.floor;
+    if (floor.interruptedTurn && route && item.route === hash(route))
+      checks.push((id) => hash(["interrupted-codex-v1", item.scope, route, file2, floor.sha256, id]) === floor.interruptedTurn);
+    if (floor.codexVeto === void 0) continue;
+    const { origin, ...record2 } = item;
+    const { check: check2, ...facts } = origin ?? {};
+    if (!origin || !parents.has(floor.codexVeto.from) || origin.primary !== hash(sessionId) || origin.path !== hash(file2) || check2 !== hash([names[i].slice(0, -7), record2, facts]))
+      throw new Error("Unverified previous capture");
+    checks.push((await loadVeto({ ...record2, sessionId }, floor)).matches);
+  }
+  return checks.length ? (id) => checks.some((test) => test(id)) : void 0;
 }
 var standingPairs = /* @__PURE__ */ new WeakMap();
 function standingPair(proof) {
@@ -28208,90 +28418,6 @@ var CaptureScopeMismatch = class extends Error {
   }
   unconfirmedRoute;
 };
-
-// packages/plugin-core/dist/covered-identities.js
-import { createHash as createHash3 } from "node:crypto";
-var KEY_BYTES = 26;
-var SLOT_BYTES = 4096;
-var OVERLAP = KEY_BYTES + SLOT_BYTES;
-var MAX_IDS = 262144;
-var key = /^"(?:(?:u|\\u0075){2})?(?:i|\\u0069)(?:d|\\u0064)"$/;
-var whitespace = (b) => b === 32 || b === 9 || b === 13 || b === 10;
-var digest = (id) => createHash3("sha256").update(id).digest("hex");
-function coveredIdentities() {
-  const ids = /* @__PURE__ */ new Set();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let uncertain = false;
-  let incomplete = false;
-  let carry = Buffer.alloc(0);
-  let resume = 0;
-  function scan(bytes, start) {
-    incomplete = false;
-    for (let i = bytes.indexOf(34, start); i >= 0; i = bytes.indexOf(34, i + 1)) {
-      if (bytes[i - 1] !== 100 && bytes[i - 1] !== 52) continue;
-      let colon = i + 1;
-      while (colon < bytes.length && whitespace(bytes[colon])) colon++;
-      if (colon < bytes.length && bytes[colon] !== 58) continue;
-      const open = bytes.lastIndexOf(34, i - 1);
-      if (open < 0 || bytes[open - 1] === 92 || i - open >= KEY_BYTES || !key.test(bytes.toString("latin1", open, i + 1))) continue;
-      const limit = Math.min(bytes.length, i + SLOT_BYTES);
-      if (colon - i >= SLOT_BYTES) throw Error();
-      if (colon === bytes.length) return i;
-      let first = colon + 1;
-      while (first < limit && whitespace(bytes[first])) first++;
-      if (first < limit && bytes[first] !== 34) {
-        const next = String.fromCharCode(bytes[first]);
-        if (!"-0123456789ntf{[".includes(next)) throw Error();
-        continue;
-      }
-      let last = first;
-      while ((last = bytes.indexOf(34, last + 1)) >= 0 && last < limit) {
-        let before = last - 1;
-        while (bytes[before] === 92) before--;
-        if ((last - 1 - before) % 2 === 0) break;
-      }
-      if (last < 0 || last >= limit) {
-        if (bytes.length - i >= SLOT_BYTES) throw Error();
-        incomplete = true;
-        return i;
-      }
-      const value = JSON.parse(decoder.decode(bytes.subarray(first, last + 1)));
-      if (value) ids.add(digest(value));
-      if (ids.size > MAX_IDS) throw Error();
-      i = last;
-    }
-    return bytes.length;
-  }
-  return {
-    consume(chunk) {
-      if (!chunk.length || uncertain) return;
-      try {
-        let bytes = chunk;
-        let start = 0;
-        if (carry.length) {
-          const joined = Buffer.concat([carry, chunk.subarray(0, OVERLAP)]);
-          if (chunk.length <= OVERLAP) {
-            bytes = joined;
-            start = resume;
-          } else {
-            start = scan(joined, resume) - carry.length;
-          }
-        }
-        const next = scan(bytes, start);
-        const keep = Math.max(0, next - KEY_BYTES);
-        carry = Buffer.from(bytes.subarray(keep));
-        resume = next - keep;
-      } catch {
-        uncertain = true;
-        carry = Buffer.alloc(0);
-      }
-    },
-    // Call after the covered range is complete. Uncertain is never absence.
-    possible(id) {
-      return uncertain || incomplete || ids.has(digest(id));
-    }
-  };
-}
 
 // packages/plugin-core/dist/private-mode.js
 init_atomic_rename();
@@ -28773,6 +28899,9 @@ function parseTranscriptTurn(value, includeHarnessMarker = false, sessionId = nu
         continue;
       }
       if (provenance?.type === "user") {
+        const kinds = metadata?.content_item_kinds;
+        if ([row, message, row.metadata, message.metadata, metadata, part, source, provenance].some((item) => item?.channel === "agent.goal_objective") || kinds !== void 0 && (!Array.isArray(kinds) || kinds.length !== message.content.length || kinds[index] !== "user.text"))
+          return blocked;
         if ([row, message, metadata, part, source, provenance].some((item) => conflictingOwnerMetadata(item, sessionId))) return blocked;
         owned.push(text2);
       } else if ((provenance?.type === void 0 || provenance.type === "unknown" || provenance.type === "user_configured") && source?.harness_injected !== true && !source?.source_tool_namespace)
@@ -29410,6 +29539,24 @@ function hasCaptureFloor(boundary) {
 function needsFreshCheckpoint(boundary, receipt) {
   return receipt ? receipt.source.boundary !== boundary : hasCaptureFloor(boundary);
 }
+async function prefixIdentities(session, file2, floor, identity, signal) {
+  if (!session || !floor || process.env.MEMLIN_HOST !== "codex") return coveredIdentities();
+  const sealed = await sealedCodexVeto(session, file2, identity, signal);
+  const ids = coveredIdentities(true);
+  return { ...ids, veto: (id) => ids.possible(id) || !!sealed?.(id) };
+}
+function codexMessageIds(row) {
+  const p = row?.payload;
+  return [
+    row?.id,
+    row?.uuid,
+    p?.id,
+    p?.uuid,
+    row?.message?.id,
+    row?.metadata?.retained_source?.id?.message_id,
+    p?.metadata?.retained_source?.id?.message_id
+  ].filter((value) => typeof value === "string" && !!value);
+}
 async function verifyPrefixes(handle, transcriptPath, size, floor, sources, includeCurrent, signal, suffix, index) {
   signal?.throwIfAborted();
   if (!Number.isSafeInteger(size) || size <= 0 || (floor?.bytes ?? 0) > size)
@@ -29674,6 +29821,11 @@ function turnScanner(prior, sessionId, cursor, allowed, signal, currentPrompt, s
       conflict = true;
     }
     const turn = cursor ? cursorCheckpointTurn(row) : parseTranscriptTurn(row, true, sessionId);
+    if (native && ids?.veto && (turn?.codexTurnId || row?.type === "event_msg")) {
+      const turnId2 = turn?.codexTurnId ?? (row?.type === "event_msg" && row.payload?.type === "task_started" ? row.payload.turn_id : void 0);
+      if (typeof turnId2 === "string" && ids.veto(turnId2) || turn && codexMessageIds(row).some(ids.veto))
+        throw new CaptureVerificationError();
+    }
     pair?.observe(row, line, turn);
     if (cursor && (!turn || JSON.stringify(row) !== line)) throw new CaptureVerificationError();
     if (!turn) return;
@@ -29739,11 +29891,11 @@ async function suffixReader(prior, sessionId, handle, size, start, cursor, signa
   const scanner = turnScanner(prior, sessionId, cursor, select ? 1 : 0, signal, currentPrompt, select, ids, resume, cwd);
   return recordReader(handle, size, start, signal, scanner);
 }
-async function recordReader(handle, size, start, signal, scanner) {
-  if (!Number.isSafeInteger(size) || !Number.isSafeInteger(start) || size < start || start <= 0 || !signal)
+async function recordReader(handle, size, start, signal, scanner, fromBeginning = false) {
+  if (!Number.isSafeInteger(size) || !Number.isSafeInteger(start) || size < start || start < (fromBeginning ? 0 : 1) || !signal)
     throw new CaptureVerificationError();
   signal.throwIfAborted();
-  if (size > start) {
+  if (size > start && start > 0) {
     const boundary = Buffer.alloc(2);
     if ((await handle.read(boundary, 0, 2, start - 1)).bytesRead !== 2 || boundary[0] !== 10 && boundary[1] !== 10) throw new CaptureVerificationError();
   }
@@ -29894,7 +30046,7 @@ async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, 
       checks.push(prefix);
     }
     const start = resume && prefix ? prefix.bytes : covered;
-    const ids = beforeResolve && !cursor && stat.size > start ? coveredIdentities() : void 0;
+    const ids = beforeResolve && !cursor && stat.size > start ? await prefixIdentities(sessionId, transcriptPath, floor, nativeIdentity, signal) : void 0;
     const reader = beforeResolve ? await suffixReader(
       sources,
       sessionId,
@@ -30046,7 +30198,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.142";
+  cachedAgentVersion = "0.2.143";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -31954,7 +32106,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.2.142";
+  const version3 = "0.2.143";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
@@ -40813,7 +40965,7 @@ async function emitAdditionalContext(context, systemMessage = "", maxBytes = COD
     const offer2 = blocked ? null : selected;
     if (blocked) {
       const rules = standing ? await readStandingGuidance(standing).catch(() => null) : null;
-      context = rules ?? INCOMPLETE_CHECKPOINT_CONTEXT;
+      context = rules ?? await codexIncompleteContext(process.env.MEMLIN_SESSION_ID);
       systemMessage = "";
     }
     const additionalContext = offer2 ? composeDecisionContext(offer2.decisions, context, { host: "codex", maxBytes }) : context;
@@ -41028,7 +41180,7 @@ async function runCompanionPath(mode, input, prompt, cwd, beganAt, systemMessage
     session_id: input.session_id ?? null,
     turn_id: input.turn_id,
     join_only: mode === "full",
-    plugin_version: "0.2.142",
+    plugin_version: "0.2.143",
     deadline_at: new Date(beganAt + CODEX_RESOLVE_BUDGET_MAX_MS).toISOString(),
     workspace_signals: { cwd }
   };

@@ -27825,7 +27825,7 @@ import os9 from "node:os";
 
 // packages/plugin-core/dist/capture-gap.js
 init_dist();
-import { createHash as createHash2, randomUUID as randomUUID4 } from "node:crypto";
+import { createHash as createHash3, randomUUID as randomUUID4 } from "node:crypto";
 import { constants, promises as fs5, readdirSync } from "node:fs";
 import os7 from "node:os";
 import path8 from "node:path";
@@ -27837,10 +27837,13 @@ import { readFileSync as readFileSync2, promises as fs4 } from "node:fs";
 import os6 from "node:os";
 import path7 from "node:path";
 
+// packages/plugin-core/dist/covered-identities.js
+import { createHash as createHash2 } from "node:crypto";
+
 // packages/plugin-core/dist/capture-gap.js
 var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. If the task is unclear, ask the owner to restate the objective, current rules, restrictions and next step together. For a new assignment, start with \u201CNew objective:\u201D and include the full scope. If verification keeps failing, start a new session with those instructions. Do not repeat memlin_resolve_task. Only after confirming the account and project, use permitted project-scoped Memlin reads to check the current overview, feature ownership, affected functions and exceptions. Report access denials.";
 var INCOMPLETE_CHECKPOINT_CONTEXT = "<memlin-context-incomplete>\n" + INCOMPLETE_CHECKPOINT_MESSAGE + "\n</memlin-context-incomplete>\n";
-var hash = (value) => createHash2("sha256").update(JSON.stringify(value)).digest("hex");
+var hash = (value) => createHash3("sha256").update(JSON.stringify(value)).digest("hex");
 var folder = (session) => path8.join(os7.homedir(), ".config", "memlin", "checkpoint-gaps", hash(session));
 var active = (host, file2) => file2.startsWith(hash(host) + ".") && !file2.endsWith(".sealed");
 function hasCaptureGap(host, sessionId) {
@@ -27851,12 +27854,6 @@ function hasCaptureGap(host, sessionId) {
     return error40.code !== "ENOENT";
   }
 }
-
-// packages/plugin-core/dist/covered-identities.js
-import { createHash as createHash3 } from "node:crypto";
-var KEY_BYTES = 26;
-var SLOT_BYTES = 4096;
-var OVERLAP = KEY_BYTES + SLOT_BYTES;
 
 // packages/plugin-core/dist/private-mode.js
 init_atomic_rename();
@@ -28160,7 +28157,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.142";
+  cachedAgentVersion = "0.2.143";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -32275,7 +32272,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version2 = "0.2.142";
+  const version2 = "0.2.143";
   return typeof version2 === "string" && VERSION.test(version2) ? version2 : null;
 }
 async function reportPluginRuntime(report) {

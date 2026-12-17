@@ -27946,7 +27946,7 @@ import os5 from "node:os";
 
 // packages/plugin-core/dist/capture-gap.js
 init_dist();
-import { createHash as createHash2, randomUUID as randomUUID2 } from "node:crypto";
+import { createHash as createHash3, randomUUID as randomUUID2 } from "node:crypto";
 import { constants, promises as fs3, readdirSync } from "node:fs";
 import os2 from "node:os";
 import path3 from "node:path";
@@ -28015,10 +28015,141 @@ function resolveAccessCurrent(access) {
   return access === void 0 || !!access && /^[a-f0-9]{64}$/.test(access.key) && !!access.generation && contextGenerationMatches(accessIdentity(access.key), access.generation);
 }
 
+// packages/plugin-core/dist/covered-identities.js
+import { createHash as createHash2 } from "node:crypto";
+var KEY_BYTES = 26;
+var SLOT_BYTES = 4096;
+var MAX_IDS = 262144;
+var key = /^"(?:(?:u|\\u0075){2})?(?:i|\\u0069)(?:d|\\u0064)"$/;
+var gapKeys = /* @__PURE__ */ new Set(["id", "uuid", "message_id", "turn_id", "root_turn_id"]);
+var MAX_GAP_IDS = 4096;
+var GAP_DIGEST_LENGTH = 32;
+var whitespace = (b) => b === 32 || b === 9 || b === 13 || b === 10;
+var digest = (id) => createHash2("sha256").update(id).digest("hex");
+function coveredIdentities(native = false) {
+  const { consume, possible } = scanIdentities(false, native);
+  return { consume, possible };
+}
+function codexGapVeto() {
+  const { consume, encode } = scanIdentities(true);
+  return { consume, encode };
+}
+function readCodexGapVeto(encoded) {
+  if (typeof encoded !== "string" || encoded.length > MAX_GAP_IDS * GAP_DIGEST_LENGTH || encoded.length % GAP_DIGEST_LENGTH !== 0 || /[^a-f0-9]/.test(encoded))
+    throw new Error("Unverified native identities");
+  const ids = /* @__PURE__ */ new Set();
+  let previous = "";
+  for (let i = 0; i < encoded.length; i += GAP_DIGEST_LENGTH) {
+    const value = encoded.slice(i, i + GAP_DIGEST_LENGTH);
+    if (value <= previous) throw new Error("Unverified native identities");
+    ids.add(value);
+    previous = value;
+  }
+  return (id) => ids.has(digest(id).slice(0, GAP_DIGEST_LENGTH));
+}
+function scanIdentities(gap, native = gap) {
+  const keyBytes = native ? "root_turn_id".length * 6 + 2 : KEY_BYTES;
+  const overlap = keyBytes + SLOT_BYTES;
+  const ids = /* @__PURE__ */ new Set();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let uncertain = false;
+  let incomplete = false;
+  let carry = Buffer.alloc(0);
+  let resume = 0;
+  function scan(bytes, start) {
+    incomplete = false;
+    for (let i = bytes.indexOf(34, start); i >= 0; i = bytes.indexOf(34, i + 1)) {
+      if (bytes[i - 1] !== 100 && bytes[i - 1] !== 52) continue;
+      let colon = i + 1;
+      while (colon < bytes.length && whitespace(bytes[colon])) colon++;
+      if (colon < bytes.length && bytes[colon] !== 58) continue;
+      const open = bytes.lastIndexOf(34, i - 1);
+      if (open < 0 || bytes[open - 1] === 92 || i - open >= keyBytes) continue;
+      if (native) {
+        const name = bytes.toString("latin1", open + 1, i).replace(/\\u([a-fA-F0-9]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+        if (!gapKeys.has(name)) continue;
+      } else if (!key.test(bytes.toString("latin1", open, i + 1))) continue;
+      const limit = Math.min(bytes.length, i + SLOT_BYTES);
+      if (colon - i >= SLOT_BYTES) throw Error();
+      if (colon === bytes.length) {
+        if (gap) incomplete = true;
+        return i;
+      }
+      let first = colon + 1;
+      while (first < limit && whitespace(bytes[first])) first++;
+      if (first < limit && bytes[first] !== 34) {
+        const next = String.fromCharCode(bytes[first]);
+        if (!"-0123456789ntf{[".includes(next)) throw Error();
+        if (gap && next !== "{" && next !== "[") {
+          let end = first;
+          while (end < limit && !whitespace(bytes[end]) && ![44, 93, 125].includes(bytes[end])) end++;
+          if (end === limit) {
+            if (limit - i >= SLOT_BYTES) throw Error();
+            incomplete = true;
+            return i;
+          }
+          JSON.parse(decoder.decode(bytes.subarray(first, end)));
+        }
+        continue;
+      }
+      let last = first;
+      while ((last = bytes.indexOf(34, last + 1)) >= 0 && last < limit) {
+        let before = last - 1;
+        while (bytes[before] === 92) before--;
+        if ((last - 1 - before) % 2 === 0) break;
+      }
+      if (last < 0 || last >= limit || gap && last + 1 === bytes.length) {
+        if (bytes.length - i >= SLOT_BYTES) throw Error();
+        incomplete = true;
+        return i;
+      }
+      if (gap && !whitespace(bytes[last + 1]) && ![44, 93, 125].includes(bytes[last + 1])) throw Error();
+      const value = JSON.parse(decoder.decode(bytes.subarray(first, last + 1)));
+      if (gap && !value) throw Error();
+      if (value) ids.add(gap ? digest(value).slice(0, GAP_DIGEST_LENGTH) : digest(value));
+      if (ids.size > (gap ? MAX_GAP_IDS : MAX_IDS)) throw Error();
+      i = last;
+    }
+    return bytes.length;
+  }
+  return {
+    consume(chunk) {
+      if (!chunk.length || uncertain) return;
+      try {
+        let bytes = chunk;
+        let start = 0;
+        if (carry.length) {
+          const joined = Buffer.concat([carry, chunk.subarray(0, overlap)]);
+          if (chunk.length <= overlap) {
+            bytes = joined;
+            start = resume;
+          } else {
+            start = scan(joined, resume) - carry.length;
+          }
+        }
+        const next = scan(bytes, start);
+        const keep = Math.max(0, next - keyBytes);
+        carry = Buffer.from(bytes.subarray(keep));
+        resume = next - keep;
+      } catch {
+        uncertain = true;
+        carry = Buffer.alloc(0);
+      }
+    },
+    // Call after the covered range is complete. Uncertain is never absence.
+    possible(id) {
+      return uncertain || incomplete || ids.has(digest(id));
+    },
+    encode() {
+      return uncertain || incomplete ? "!" : [...ids].sort().join("");
+    }
+  };
+}
+
 // packages/plugin-core/dist/capture-gap.js
 var INCOMPLETE_CHECKPOINT_MESSAGE = "Memlin could not verify the latest conversation checkpoint. An earlier objective may have been changed or cancelled. Do not resume it from a pointer, summary, or project activity. Follow the latest explicit owner instructions. If the task is unclear, ask the owner to restate the objective, current rules, restrictions and next step together. For a new assignment, start with \u201CNew objective:\u201D and include the full scope. If verification keeps failing, start a new session with those instructions. Do not repeat memlin_resolve_task. Only after confirming the account and project, use permitted project-scoped Memlin reads to check the current overview, feature ownership, affected functions and exceptions. Report access denials.";
 var INCOMPLETE_CHECKPOINT_CONTEXT = "<memlin-context-incomplete>\n" + INCOMPLETE_CHECKPOINT_MESSAGE + "\n</memlin-context-incomplete>\n";
-var hash = (value) => createHash2("sha256").update(JSON.stringify(value)).digest("hex");
+var hash = (value) => createHash3("sha256").update(JSON.stringify(value)).digest("hex");
 var folder = (session) => path3.join(os2.homedir(), ".config", "memlin", "checkpoint-gaps", hash(session));
 var active = (host, file2) => file2.startsWith(hash(host) + ".") && !file2.endsWith(".sealed");
 function hasCaptureGap(host, sessionId) {
@@ -28059,7 +28190,7 @@ async function entries(session) {
     throw error40;
   }
 }
-async function read(session, file2) {
+async function read(session, file2, canonical = false) {
   if (!/^[a-f0-9]{64}\.[a-f0-9-]{36}\.(gap|sealed)$/.test(file2))
     throw new Error("Incomplete capture boundary");
   const input = await fs3.open(
@@ -28069,8 +28200,9 @@ async function read(session, file2) {
   try {
     const stat = await input.stat();
     if (!stat.isFile() || stat.size > 2048) throw new Error("Invalid capture boundary");
-    const record2 = JSON.parse(await input.readFile("utf8"));
-    if (record2?.format !== 1 || !record2.floor || !/^[a-f0-9]{64}$/.test(record2.scope))
+    const text2 = await input.readFile("utf8");
+    const record2 = JSON.parse(text2);
+    if (canonical && JSON.stringify(record2) !== text2 || record2?.format !== 1 || !record2.floor || !/^[a-f0-9]{64}$/.test(record2.scope))
       throw new Error("Invalid capture boundary");
     return record2;
   } finally {
@@ -28115,7 +28247,7 @@ async function primaryFile(host, session, file2, before) {
     return {
       path: hash(file2),
       file: hash([stat.dev, stat.ino]),
-      prefix: createHash2("sha256").update(chunk).digest("hex")
+      prefix: createHash3("sha256").update(chunk).digest("hex")
     };
   } finally {
     await input.close();
@@ -28153,7 +28285,87 @@ async function independentGapSnapshot(identity, host, file2) {
 function interruptedTurnKey(scope, prefix, id) {
   return hash(["interrupted-codex-v1", scopeKey(scope), scope.route, scope.transcriptPath, prefix, id]);
 }
-async function recordCaptureGap(scope, sample, transcriptId, excludeOnly = false, interrupted) {
+var validHash = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+function vetoDigest(binding, floor, from, body) {
+  return hash([
+    "codex-gap-v1",
+    binding.sessionId,
+    binding.scope,
+    binding.workspace,
+    binding.route,
+    from,
+    floor.bytes,
+    floor.sha256,
+    body
+  ]);
+}
+async function vetoDirectory(session, create) {
+  const base = path3.join(os2.homedir(), ".config", "memlin", "checkpoint-veto");
+  const dir = path3.join(base, hash(session));
+  for (const folder2 of [base, dir]) {
+    if (create) await fs3.mkdir(folder2, { mode: 448 }).catch((error40) => {
+      if (error40.code !== "EEXIST") throw error40;
+    });
+    const stat = await fs3.lstat(folder2);
+    if (!stat.isDirectory() || stat.mode & 63) throw new Error("Unverified veto directory");
+  }
+  return dir;
+}
+async function saveVeto(scope, floor, body) {
+  const { digest: digest3, from } = floor.codexVeto;
+  if (!validHash(from) || !validHash(digest3)) throw new Error("Invalid veto");
+  readCodexGapVeto(body);
+  const file2 = path3.join(await vetoDirectory(scope.sessionId, true), digest3);
+  const output = await fs3.open(file2, "wx", 384);
+  try {
+    await output.writeFile(body);
+    await output.sync();
+  } finally {
+    await output.close();
+  }
+}
+async function loadVeto(scope, floor) {
+  const link = floor.codexVeto;
+  if (!link || Object.keys(link).length !== 2 || !validHash(link.from) || !validHash(link.digest))
+    throw new Error("Invalid veto");
+  const file2 = path3.join(await vetoDirectory(scope.sessionId, false), link.digest);
+  const input = await fs3.open(file2, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stamp = (stat) => {
+      if (!stat.isFile() || stat.nlink !== 1n || stat.size > 131072n || (stat.mode & 0o777n) !== 0o600n)
+        throw new Error("Invalid veto file");
+      return hash([stat.dev, stat.ino, stat.size, stat.ctimeNs, stat.mtimeNs].map(String));
+    };
+    const before = stamp(await input.stat({ bigint: true }));
+    const body = await input.readFile("utf8");
+    if (vetoDigest(scope, floor, link.from, body) !== link.digest || stamp(await input.stat({ bigint: true })) !== before || stamp(await fs3.lstat(file2, { bigint: true })) !== before) throw new Error("Veto changed");
+    return { stamp: before, matches: readCodexGapVeto(body) };
+  } finally {
+    await input.close();
+  }
+}
+async function sealedCodexVeto(sessionId, file2, identity, signal) {
+  const actor = identity;
+  const route = actor?.accountId && [actor.accountId, actor.projectId ?? null];
+  const names = (await entries(sessionId)).filter((n) => n.startsWith(hash("codex") + ".") && n.endsWith(".sealed"));
+  const records = await readSeries(names, (n) => read(sessionId, n), signal);
+  const parents = new Set(records.map((r) => hash(r.floor)));
+  const checks = [];
+  for (const [i, item] of records.entries()) {
+    signal?.throwIfAborted();
+    const floor = item.floor;
+    if (floor.interruptedTurn && route && item.route === hash(route))
+      checks.push((id) => hash(["interrupted-codex-v1", item.scope, route, file2, floor.sha256, id]) === floor.interruptedTurn);
+    if (floor.codexVeto === void 0) continue;
+    const { origin, ...record2 } = item;
+    const { check: check2, ...facts } = origin ?? {};
+    if (!origin || !parents.has(floor.codexVeto.from) || origin.primary !== hash(sessionId) || origin.path !== hash(file2) || check2 !== hash([names[i].slice(0, -7), record2, facts]))
+      throw new Error("Unverified previous capture");
+    checks.push((await loadVeto({ ...record2, sessionId }, floor)).matches);
+  }
+  return checks.length ? (id) => checks.some((test) => test(id)) : void 0;
+}
+async function recordCaptureGap(scope, sample, transcriptId, excludeOnly = false, interrupted, veto) {
   const name = hash(scope.host) + "." + randomUUID2();
   const dir = folder(scope.sessionId);
   await fs3.mkdir(dir, { recursive: true, mode: 448 });
@@ -28165,14 +28377,34 @@ async function recordCaptureGap(scope, sample, transcriptId, excludeOnly = false
     if (interrupted && scope.host === "codex" && scope.transcriptPath && scope.route && !excludeOnly && floor?.bytes === interrupted.bytes && floor.sha256 === interrupted.sha256) {
       floor.interruptedTurn = interruptedTurnKey(scope, interrupted.sha256, interrupted.turnId);
     }
-    const fields = {
-      format: 1,
+    const binding = {
+      sessionId: scope.sessionId,
       scope: scopeKey(scope),
       workspace: workspaceKey(scope),
-      route: scope.route ? hash(scope.route) : null,
+      route: scope.route ? hash(scope.route) : null
+    };
+    if (veto && scope.host === "codex" && !excludeOnly && floor) {
+      const from = validHash(veto.from) ? veto.from : "!";
+      floor.codexVeto = { from, digest: "!" };
+      if (validHash(from) && typeof veto.encoded === "string" && veto.encoded.length <= 131072)
+        floor.codexVeto.digest = vetoDigest(binding, floor, from, veto.encoded);
+    }
+    const fields = {
+      format: 1,
+      scope: binding.scope,
+      workspace: binding.workspace,
+      route: binding.route,
       floor
     };
-    const origin = await gapOrigin(scope, name, fields).catch(() => void 0);
+    let origin = await gapOrigin(scope, name, fields).catch(() => void 0);
+    if (origin && veto && floor.codexVeto && fields.workspace && fields.route) {
+      try {
+        await saveVeto(binding, floor, veto.encoded);
+      } catch {
+        floor.codexVeto.digest = "!";
+        origin = void 0;
+      }
+    }
     const record2 = JSON.stringify({ ...fields, origin });
     await file2.writeFile(record2);
     if (transcriptId && transcriptId !== scope.sessionId) {
@@ -28188,6 +28420,13 @@ async function recordCaptureGap(scope, sample, transcriptId, excludeOnly = false
   await fs3.rename(pending, path3.join(dir, name + (excludeOnly ? ".sealed" : ".gap")));
   await resetContextGeneration({ cwd: scope.cwd, host: scope.host, session_id: scope.sessionId });
 }
+async function markerStamps(id, names, signal) {
+  return hash(await readSeries(names, async (name) => {
+    const stat = await fs3.lstat(path3.join(folder(id), name), { bigint: true });
+    if (!stat.isFile() || stat.nlink !== 1n) throw new Error("Unverified gap marker");
+    return [stat.dev, stat.ino, stat.ctimeNs, stat.mtimeNs].map(String);
+  }, signal));
+}
 var CaptureScopeMismatch = class extends Error {
   constructor(unconfirmedRoute) {
     super("Capture scope changed");
@@ -28195,6 +28434,77 @@ var CaptureScopeMismatch = class extends Error {
   }
   unconfirmedRoute;
 };
+async function recoveryMarkers(scope, names, activeRecords, boundary, signal) {
+  const { host, sessionId, transcriptPath: file2, workspaceRoot: root, cwd } = scope;
+  const workspace = workspaceKey(scope);
+  if (!workspace || !file2 || !root || host !== "codex" || names.some((name) => !name.startsWith(hash(host) + "."))) return null;
+  const relative = path3.relative(root, cwd);
+  if (relative === ".." || relative.startsWith(".." + path3.sep) || path3.isAbsolute(relative)) return null;
+  const target = await primaryFile(host, sessionId, file2);
+  if (!target) return null;
+  const alias = path3.basename(file2, ".jsonl");
+  const mirrors = names.map((name) => name.replace(/\.gap$/, ".sealed"));
+  if (new Set(mirrors).size !== names.length || alias !== sessionId && hash(await entries(alias)) !== hash(mirrors)) return null;
+  const stamps = await markerStamps(sessionId, names, signal);
+  const aliasStamps = alias !== sessionId ? await markerStamps(alias, mirrors, signal) : void 0;
+  const records = await readSeries(names, (name) => read(sessionId, name, true), signal);
+  if (hash(activeRecords) !== hash(records.filter((_, i) => active(host, names[i])))) return null;
+  if (alias !== sessionId && hash(records) !== hash(await readSeries(mirrors, (name) => read(alias, name, true), signal))) return null;
+  const actor = hash([scope.service, scope.user, scope.account, scope.project]);
+  const floors = [];
+  const prior = [];
+  const vetoes = [];
+  let dominant;
+  let lastSealed = 0;
+  for (const [i, item] of records.entries()) {
+    const name = names[i];
+    const live = active(host, name);
+    const { origin, ...record2 } = item;
+    const floor = record2.floor;
+    if (record2.scope !== scopeKey(scope) || record2.route !== hash(scope.route) || live && (!origin || record2.workspace !== workspace) || record2.workspace !== void 0 && record2.workspace !== workspace || !Number.isSafeInteger(floor.bytes) || floor.bytes < (live ? prefixBytes : 1) || !Number.isSafeInteger(floor.chars) || floor.chars < 1 || floor.chars > floor.bytes || !Number.isSafeInteger(floor.at) || floor.at < 1 || !validHash(floor.sha256)) return null;
+    if (origin !== void 0) {
+      const { check: check2, ...facts } = origin;
+      if (check2 !== hash([name.replace(/\.(?:gap|sealed)$/, ""), record2, facts]) || facts.actor !== actor || facts.primary !== hash(sessionId) || facts.path !== target.path || facts.file !== target.file || facts.prefix !== target.prefix) return null;
+    }
+    if (floor.interruptedTurn !== void 0) {
+      const { sha256, interruptedTurn } = floor;
+      if (!validHash(interruptedTurn)) return null;
+      vetoes.push((id) => interruptedTurnKey(scope, sha256, id) === interruptedTurn);
+    }
+    if (!dominant || floor.bytes > dominant.bytes || floor.bytes === dominant.bytes && floor.at > dominant.at)
+      dominant = floor;
+    if (!live) lastSealed = Math.max(lastSealed, floor.bytes);
+    (live ? floors : prior).push(floor);
+  }
+  floors.sort((a, b) => a.bytes - b.bytes);
+  if (!dominant || hash(dominant) !== boundary || lastSealed >= floors[0].bytes || floors[0].codexVeto !== void 0) return null;
+  const intervals = [];
+  const binding = { sessionId, scope: scopeKey(scope), workspace, route: hash(scope.route) };
+  for (let i = 1; i < floors.length; i++) {
+    signal.throwIfAborted();
+    const here = floors[i], previous = floors[i - 1];
+    if (here.bytes <= previous.bytes || here.codexVeto?.from !== hash(previous)) return null;
+    intervals.push({ floor: here, ...await loadVeto(binding, here) });
+  }
+  const recheck = async () => {
+    signal.throwIfAborted();
+    for (const { floor, stamp } of intervals) {
+      signal.throwIfAborted();
+      if ((await loadVeto(binding, floor)).stamp !== stamp) throw new CaptureScopeMismatch(false);
+    }
+    if (process.env.MEMLIN_HOST !== host || process.env.MEMLIN_SESSION_ID !== sessionId || !await scope.isolationAllowed?.() || await fs3.realpath(root) !== root || await fs3.realpath(cwd) !== cwd || hash(await primaryFile(host, sessionId, file2) ?? null) !== hash(target) || hash(await entries(sessionId)) !== hash(names) || stamps !== await markerStamps(sessionId, names, signal) || alias !== sessionId && (hash(await entries(alias)) !== hash(mirrors) || aliasStamps !== await markerStamps(alias, mirrors, signal))) throw new CaptureScopeMismatch(false);
+    signal.throwIfAborted();
+  };
+  await recheck();
+  return {
+    floors,
+    prior,
+    alias,
+    recheck,
+    veto: (id) => intervals.some((interval) => interval.matches(id)),
+    interrupted: (id) => vetoes.some((veto) => veto(id))
+  };
+}
 async function captureGapSnapshot(scope, verifyMove, previousTurn) {
   const { host, sessionId, cwd } = scope;
   const files = await entries(sessionId);
@@ -28205,6 +28515,17 @@ async function captureGapSnapshot(scope, verifyMove, previousTurn) {
   const route = scope.route && hash(scope.route);
   if (!route || records.some((r) => r.route !== null && r.route !== route))
     throw new CaptureScopeMismatch(!route);
+  if (host === "codex" && (moved.length || records.length === 1 || !previousTurn?.verifyRecovery)) {
+    if (previousTurn && records.length > 1 && !previousTurn.verifyRecovery && (workspaceKey(scope) || path3.basename(scope.transcriptPath ?? "") !== sessionId + ".jsonl" || records.some((r) => r.workspace || r.floor.interruptedTurn) || files.some((n) => !n.startsWith(hash(host) + "."))))
+      return Object.assign(async () => {
+      }, { recoveryGap: false });
+    const linked = records.some((record2) => record2.floor.codexVeto !== void 0);
+    const parents = new Set(records.map((record2) => hash(record2.floor)));
+    const sealed = files.filter((name) => name.startsWith(hash(host) + ".") && name.endsWith(".sealed"));
+    if (linked || (await readSeries(sealed, (name) => read(sessionId, name), previousTurn?.signal)).some((record2) => parents.has(record2.floor.codexVeto?.from ?? "")))
+      return Object.assign(async () => {
+      }, { recoveryGap: false });
+  }
   if (moved.length) {
     const workspace = workspaceKey(scope);
     if (!verifyMove || !workspace || records.some((r) => r.route !== route) || moved.some((r) => r.workspace !== void 0 && r.workspace !== workspace))
@@ -28229,8 +28550,27 @@ async function captureGapSnapshot(scope, verifyMove, previousTurn) {
     if (sha256 && interruptedTurn && /^[a-f0-9]{64}$/.test(interruptedTurn))
       previousTurn.bind((id) => interruptedTurnKey(scope, sha256, id) === interruptedTurn);
   }
-  return async () => {
+  let recoveryGap;
+  let guard;
+  if (previousTurn?.verifyRecovery && host === "codex" && !moved.length && records.length > 1) {
+    recoveryGap = false;
+    const { boundary, signal, verifyRecovery } = previousTurn;
+    try {
+      const proof = signal && await recoveryMarkers(scope, files, records, boundary, signal);
+      if (proof && await verifyRecovery(proof) !== false) {
+        await proof.recheck();
+        guard = proof.recheck;
+        recoveryGap = true;
+      }
+    } catch {
+      signal?.throwIfAborted();
+    }
+  }
+  const acknowledge = async () => {
+    if (recoveryGap === false) return;
+    if (guard) await guard();
     await resetContextGeneration({ cwd, host, session_id: sessionId });
+    if (guard) await guard();
     for (const name of snapshot) {
       await fs3.rename(
         path3.join(folder(sessionId), name),
@@ -28238,90 +28578,8 @@ async function captureGapSnapshot(scope, verifyMove, previousTurn) {
       );
     }
   };
-}
-
-// packages/plugin-core/dist/covered-identities.js
-import { createHash as createHash3 } from "node:crypto";
-var KEY_BYTES = 26;
-var SLOT_BYTES = 4096;
-var OVERLAP = KEY_BYTES + SLOT_BYTES;
-var MAX_IDS = 262144;
-var key = /^"(?:(?:u|\\u0075){2})?(?:i|\\u0069)(?:d|\\u0064)"$/;
-var whitespace = (b) => b === 32 || b === 9 || b === 13 || b === 10;
-var digest = (id) => createHash3("sha256").update(id).digest("hex");
-function coveredIdentities() {
-  const ids = /* @__PURE__ */ new Set();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let uncertain = false;
-  let incomplete = false;
-  let carry = Buffer.alloc(0);
-  let resume = 0;
-  function scan(bytes, start) {
-    incomplete = false;
-    for (let i = bytes.indexOf(34, start); i >= 0; i = bytes.indexOf(34, i + 1)) {
-      if (bytes[i - 1] !== 100 && bytes[i - 1] !== 52) continue;
-      let colon = i + 1;
-      while (colon < bytes.length && whitespace(bytes[colon])) colon++;
-      if (colon < bytes.length && bytes[colon] !== 58) continue;
-      const open = bytes.lastIndexOf(34, i - 1);
-      if (open < 0 || bytes[open - 1] === 92 || i - open >= KEY_BYTES || !key.test(bytes.toString("latin1", open, i + 1))) continue;
-      const limit = Math.min(bytes.length, i + SLOT_BYTES);
-      if (colon - i >= SLOT_BYTES) throw Error();
-      if (colon === bytes.length) return i;
-      let first = colon + 1;
-      while (first < limit && whitespace(bytes[first])) first++;
-      if (first < limit && bytes[first] !== 34) {
-        const next = String.fromCharCode(bytes[first]);
-        if (!"-0123456789ntf{[".includes(next)) throw Error();
-        continue;
-      }
-      let last = first;
-      while ((last = bytes.indexOf(34, last + 1)) >= 0 && last < limit) {
-        let before = last - 1;
-        while (bytes[before] === 92) before--;
-        if ((last - 1 - before) % 2 === 0) break;
-      }
-      if (last < 0 || last >= limit) {
-        if (bytes.length - i >= SLOT_BYTES) throw Error();
-        incomplete = true;
-        return i;
-      }
-      const value = JSON.parse(decoder.decode(bytes.subarray(first, last + 1)));
-      if (value) ids.add(digest(value));
-      if (ids.size > MAX_IDS) throw Error();
-      i = last;
-    }
-    return bytes.length;
-  }
-  return {
-    consume(chunk) {
-      if (!chunk.length || uncertain) return;
-      try {
-        let bytes = chunk;
-        let start = 0;
-        if (carry.length) {
-          const joined = Buffer.concat([carry, chunk.subarray(0, OVERLAP)]);
-          if (chunk.length <= OVERLAP) {
-            bytes = joined;
-            start = resume;
-          } else {
-            start = scan(joined, resume) - carry.length;
-          }
-        }
-        const next = scan(bytes, start);
-        const keep = Math.max(0, next - KEY_BYTES);
-        carry = Buffer.from(bytes.subarray(keep));
-        resume = next - keep;
-      } catch {
-        uncertain = true;
-        carry = Buffer.alloc(0);
-      }
-    },
-    // Call after the covered range is complete. Uncertain is never absence.
-    possible(id) {
-      return uncertain || incomplete || ids.has(digest(id));
-    }
-  };
+  if (recoveryGap !== void 0) acknowledge.recoveryGap = recoveryGap;
+  return acknowledge;
 }
 
 // packages/plugin-core/dist/private-mode.js
@@ -28779,6 +29037,9 @@ function parseTranscriptTurn(value, includeHarnessMarker = false, sessionId = nu
         continue;
       }
       if (provenance?.type === "user") {
+        const kinds = metadata?.content_item_kinds;
+        if ([row, message, row.metadata, message.metadata, metadata, part, source, provenance].some((item) => item?.channel === "agent.goal_objective") || kinds !== void 0 && (!Array.isArray(kinds) || kinds.length !== message.content.length || kinds[index] !== "user.text"))
+          return blocked;
         if ([row, message, metadata, part, source, provenance].some((item) => conflictingOwnerMetadata(item, sessionId))) return blocked;
         owned.push(text2);
       } else if ((provenance?.type === void 0 || provenance.type === "unknown" || provenance.type === "user_configured") && source?.harness_injected !== true && !source?.source_tool_namespace)
@@ -29580,6 +29841,24 @@ function hasCaptureFloor(boundary) {
 function needsFreshCheckpoint(boundary, receipt) {
   return receipt ? receipt.source.boundary !== boundary : hasCaptureFloor(boundary);
 }
+async function prefixIdentities(session, file2, floor, identity, signal) {
+  if (!session || !floor || process.env.MEMLIN_HOST !== "codex") return coveredIdentities();
+  const sealed = await sealedCodexVeto(session, file2, identity, signal);
+  const ids = coveredIdentities(true);
+  return { ...ids, veto: (id) => ids.possible(id) || !!sealed?.(id) };
+}
+function codexMessageIds(row) {
+  const p = row?.payload;
+  return [
+    row?.id,
+    row?.uuid,
+    p?.id,
+    p?.uuid,
+    row?.message?.id,
+    row?.metadata?.retained_source?.id?.message_id,
+    p?.metadata?.retained_source?.id?.message_id
+  ].filter((value) => typeof value === "string" && !!value);
+}
 async function verifyPrefixes(handle, transcriptPath, size, floor, sources, includeCurrent, signal, suffix, index) {
   signal?.throwIfAborted();
   if (!Number.isSafeInteger(size) || size <= 0 || (floor?.bytes ?? 0) > size)
@@ -29812,6 +30091,11 @@ function turnScanner(prior, sessionId, cursor, allowed, signal, currentPrompt, s
       conflict = true;
     }
     const turn = cursor ? cursorCheckpointTurn(row) : parseTranscriptTurn(row, true, sessionId);
+    if (native && ids?.veto && (turn?.codexTurnId || row?.type === "event_msg")) {
+      const turnId2 = turn?.codexTurnId ?? (row?.type === "event_msg" && row.payload?.type === "task_started" ? row.payload.turn_id : void 0);
+      if (typeof turnId2 === "string" && ids.veto(turnId2) || turn && codexMessageIds(row).some(ids.veto))
+        throw new CaptureVerificationError();
+    }
     pair?.observe(row, line, turn);
     if (cursor && (!turn || JSON.stringify(row) !== line)) throw new CaptureVerificationError();
     if (!turn) return;
@@ -29903,11 +30187,11 @@ async function suffixReader(prior, sessionId, handle, size, start, cursor, signa
   const scanner = turnScanner(prior, sessionId, cursor, select ? 1 : 0, signal, currentPrompt, select, ids, resume, cwd);
   return recordReader(handle, size, start, signal, scanner);
 }
-async function recordReader(handle, size, start, signal, scanner) {
-  if (!Number.isSafeInteger(size) || !Number.isSafeInteger(start) || size < start || start <= 0 || !signal)
+async function recordReader(handle, size, start, signal, scanner, fromBeginning = false) {
+  if (!Number.isSafeInteger(size) || !Number.isSafeInteger(start) || size < start || start < (fromBeginning ? 0 : 1) || !signal)
     throw new CaptureVerificationError();
   signal.throwIfAborted();
-  if (size > start) {
+  if (size > start && start > 0) {
     const boundary = Buffer.alloc(2);
     if ((await handle.read(boundary, 0, 2, start - 1)).bytesRead !== 2 || boundary[0] !== 10 && boundary[1] !== 10) throw new CaptureVerificationError();
   }
@@ -29959,6 +30243,65 @@ async function readRecords(handle, size, start, signal, reader) {
   }
   return reader.result();
 }
+async function nativeRestartTail(handle, from, end, maxBytes, signal, select, started) {
+  const edge = Buffer.alloc(2);
+  if (from && ((await handle.read(edge, 0, 2, from - 1)).bytesRead !== 2 || edge[0] !== 10 && edge[1] !== 10)) throw new CaptureVerificationError();
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const retained = [];
+  let total = 0;
+  let count2 = 0;
+  let length = 0;
+  const parts = [];
+  const block = Buffer.alloc(HASH_CHUNK_BYTES);
+  while (end > from) {
+    signal.throwIfAborted();
+    const offset2 = Math.max(from, end - block.length);
+    const size = end - offset2;
+    if ((await handle.read(block, 0, size, offset2)).bytesRead !== size)
+      throw new CaptureVerificationError();
+    for (let right = size; right > 0; ) {
+      const lf = block.lastIndexOf(10, right - 1);
+      const left = lf + 1;
+      const piece = block.subarray(left, right);
+      length += piece.length;
+      if (length > MAX_SNAPSHOT_BYTES) throw new CaptureVerificationError();
+      if (lf < 0 && offset2 > from) {
+        parts.push(Buffer.from(piece));
+        break;
+      }
+      if (length) {
+        if (++count2 > 65536) throw new CaptureVerificationError();
+        signal.throwIfAborted();
+        const line = decoder.decode(parts.length ? Buffer.concat([piece, ...parts.reverse()]) : piece);
+        const selected = select(line, offset2 + left);
+        if (selected) {
+          total += Buffer.byteLength(selected) + 1;
+          if (total > maxBytes) throw new CaptureVerificationError();
+          retained.push(selected);
+        }
+        if (started()) return retained.reverse().join("\n");
+      }
+      length = 0;
+      parts.length = 0;
+      right = lf;
+    }
+    end = offset2;
+  }
+  return "";
+}
+async function checkFirstCodexTurn(handle, start, session, cwd) {
+  if (!start) return;
+  if (start > 64 * 1024) throw new CaptureVerificationError();
+  const prefix = Buffer.alloc(start);
+  if ((await handle.read(prefix, 0, start, 0)).bytesRead !== start || prefix.at(-1) !== 10)
+    throw new CaptureVerificationError();
+  const line = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(prefix.subarray(0, -1));
+  const row = JSON.parse(line);
+  const p = row?.payload;
+  if (row?.type !== "session_meta" || JSON.stringify(row) !== line || p?.id !== session || p.cwd !== cwd || p.source !== "cli" || p.originator !== "codex_cli_rs" || typeof p.cli_version !== "string" || !p.cli_version || p.timestamp !== row.timestamp || typeof row.timestamp !== "string" || !Number.isSafeInteger(row.ordinal) || row.ordinal < 0 || Object.keys(row).some((k) => !["timestamp", "ordinal", "type", "payload"].includes(k)) || Object.keys(p).some((k) => !["id", "timestamp", "cwd", "originator", "cli_version", "source"].includes(k)))
+    throw new CaptureVerificationError();
+  return row.ordinal;
+}
 async function checkCodexRestart(handle, from, signal, candidate2) {
   const { start, turnId, ids, veto } = candidate2;
   if (start === from) return;
@@ -29970,15 +30313,7 @@ async function checkCodexRestart(handle, from, signal, candidate2) {
       const row = JSON.parse(line);
       const p = row?.payload;
       const nativeStart = row?.type === "event_msg" && p?.type === "task_started";
-      if (!row || typeof row !== "object" || Array.isArray(row) || nativeStart && (p.turn_id === turnId || p.root_turn_id === turnId) || (nativeStart || row.type === "response_item" && p?.type === "message") && JSON.stringify(row) !== line || [
-        row.id,
-        row.uuid,
-        p?.id,
-        p?.uuid,
-        row.message?.id,
-        row.metadata?.retained_source?.id?.message_id,
-        p?.metadata?.retained_source?.id?.message_id
-      ].some((id) => ids.has(id))) veto();
+      if (!row || typeof row !== "object" || Array.isArray(row) || nativeStart && (p.turn_id === turnId || p.root_turn_id === turnId) || (nativeStart || row.type === "response_item" && p?.type === "message") && JSON.stringify(row) !== line || codexMessageIds(row).some((id) => ids.has(id))) veto();
     },
     result() {
     }
@@ -30063,6 +30398,32 @@ function passiveCodexRows(bytes, prior, active2, binding) {
     return false;
   }
 }
+async function verifyCodexGapExtension(file2, sessionId, boundary, next, signal) {
+  const floor = await captureFloor(sessionId);
+  if (process.env.MEMLIN_HOST !== "codex" || !floor || !verifiedFloorShape(floor) || !verifiedFloorShape(next) || next.bytes <= floor.bytes || !floor.bytes || digest2(JSON.stringify(floor)) !== boundary || nativeTranscriptConflict("codex", file2, sessionId))
+    throw new CaptureVerificationError();
+  const handle = await fs5.open(file2, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size !== next.bytes) throw new CaptureVerificationError();
+    await checkNativeAliasFloor(file2, sessionId, handle, floor, signal);
+    const index = codexGapVeto();
+    const edge = Buffer.alloc(2);
+    const joined = (await handle.read(edge, 0, 2, floor.bytes - 1)).bytesRead === 2 && (edge[0] === 10 || edge[1] === 10);
+    await verifyPrefixes(handle, file2, stat.size, floor, [{
+      transcript: digest2(path7.resolve(file2)),
+      boundary,
+      bytes: next.bytes,
+      sha256: next.sha256
+    }], false, signal, { start: floor.bytes, consume: index.consume });
+    await checkNativeAliasFloor(file2, sessionId, handle, floor, signal);
+    if (await currentCaptureBoundary(sessionId) !== boundary || !await unchangedTranscript(handle, file2, stat))
+      throw new CaptureVerificationError();
+    return { from: boundary, encoded: joined ? index.encode() : "!" };
+  } finally {
+    await handle.close();
+  }
+}
 async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, cwd, beforeResolve, currentPrompt, nativeIdentity, openTurn, recheck, legacyRead, stop) {
   const boundPrefix = legacyRead === "bound-prefix" && !!signal && !beforeResolve && !currentPrompt && !nativeIdentity && !openTurn && !recheck && sources.length === 1 && process.env.MEMLIN_HOST === "codex";
   if (beforeResolve) signal = turnReadSignal(signal);
@@ -30099,7 +30460,7 @@ async function verifyCaptureSources(transcriptPath, sessionId, sources, signal, 
       checks.push(prefix);
     }
     const start = resume && prefix ? prefix.bytes : covered;
-    const ids = beforeResolve && !cursor && stat.size > start ? coveredIdentities() : void 0;
+    const ids = beforeResolve && !cursor && stat.size > start ? await prefixIdentities(sessionId, transcriptPath, floor, nativeIdentity, signal) : void 0;
     const reader = beforeResolve ? await suffixReader(
       sources,
       sessionId,
@@ -30260,7 +30621,8 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     if (retry && !sameTranscript(retry.snapshot, stat)) throw new CaptureVerificationError();
     const readSignal = retry?.deadline ?? (verification && selectRecord && !verification.after && covered ? turnReadSignal(verification.signal) : verification?.signal);
     let source;
-    const ids = verification && selectRecord && !cursor && covered && size > covered ? coveredIdentities() : void 0;
+    const veto = verification?.codexRestart && !cursor && floor && sessionId && process.env.MEMLIN_HOST === "codex" ? await sealedCodexVeto(sessionId, transcriptPath, verification.nativeIdentity, readSignal) : void 0;
+    const ids = verification && selectRecord && !cursor && covered && size > covered ? await prefixIdentities(sessionId, transcriptPath, floor, verification.nativeIdentity, readSignal) : void 0;
     if (verification) {
       const proofs = verification.openTurn ? [...verification.previous, verification.openTurn] : verification.previous;
       source = await verifyPrefixes(
@@ -30285,10 +30647,24 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
     if (after && (!selectRecord || !verification.previous.includes(after)))
       throw new CaptureVerificationError();
     const streamed = !!verification && !!selectRecord && !after && !!covered && end - covered > scanBytes;
+    const first = verification?.firstCodexTurn;
+    if (first && (!verification?.codexRestart || !sessionId || floor || after || covered || cursor || range || end <= scanBytes || !readSignal || !selectRecord || stat.nlink !== 1 || process.env.MEMLIN_HOST !== "codex" || process.env.MEMLIN_SESSION_ID !== sessionId || path7.basename(transcriptPath) !== sessionId + ".jsonl" && codexRollout.exec(path7.basename(transcriptPath))?.[1] !== sessionId || await fs5.realpath(transcriptPath) !== transcriptPath || await fs5.realpath(first.cwd) !== first.cwd))
+      throw new CaptureVerificationError();
     let raw;
     const duplicate = verification?.coveredExchange && selectRecord && !after && !range && covered === size && verification.previous.find((prior) => prior.bytes === size);
     if (duplicate) {
       raw = "";
+    } else if (verification?.extendedRestart && verification.codexRestart && selectRecord && readSignal && !cursor && (floor || first) && !range && process.env.MEMLIN_HOST === "codex" && end - (after?.bytes ?? floor?.bytes ?? 0) > scanBytes) {
+      verification.clipped?.(end);
+      raw = await nativeRestartTail(
+        handle,
+        after?.bytes ?? floor?.bytes ?? 0,
+        end,
+        maxBytes,
+        readSignal,
+        selectRecord,
+        verification.codexRestart
+      );
     } else if (streamed) {
       verification.clipped?.(covered);
       verification.retainedFrom?.(covered);
@@ -30343,9 +30719,30 @@ async function readCaptureTranscriptTail(transcriptPath, sessionId, maxBytes, re
       const records = buffer.subarray(start);
       const decoder = new TextDecoder("utf-8", { fatal: !!verification, ignoreBOM: true });
       raw = selectRecord ? selectedRecordTail(records, offset2 + start, maxBytes, decoder, selectRecord, verification?.clipped) : decoder.decode(records);
-      const candidate2 = verification?.codexRestart?.();
-      if (candidate2 && floor && !cursor && selectRecord && process.env.MEMLIN_HOST === "codex")
-        await checkCodexRestart(handle, floor.bytes, readSignal, candidate2);
+    }
+    const candidate2 = verification?.codexRestart?.();
+    if (first && !candidate2?.observe) throw new CaptureVerificationError();
+    if (candidate2 && (first || floor) && !cursor && selectRecord && process.env.MEMLIN_HOST === "codex") {
+      let priorOrdinal;
+      if (first) priorOrdinal = await checkFirstCodexTurn(handle, candidate2.start, sessionId, first.cwd);
+      else await checkCodexRestart(handle, floor.bytes, readSignal, candidate2);
+      if (veto && (veto(candidate2.turnId) || [...candidate2.ids].some(veto))) candidate2.veto();
+      if (candidate2.observe) {
+        const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+        const reader = await recordReader(handle, end, candidate2.start, readSignal, {
+          accept(bytes) {
+            if (!bytes.length) return;
+            const line = decoder.decode(bytes);
+            if (priorOrdinal !== void 0 && JSON.parse(line)?.ordinal !== priorOrdinal + 1)
+              throw new CaptureVerificationError();
+            priorOrdinal = void 0;
+            candidate2.observe(line);
+          },
+          result() {
+          }
+        }, !!first);
+        await readRecords(handle, end, candidate2.start, readSignal, reader);
+      }
     }
     await checkNativeAliasFloor(transcriptPath, sessionId, handle, floor, verification?.signal);
     if (source && sessionId && await currentCaptureBoundary(sessionId, verification?.nativeIdentity) !== source.boundary)
@@ -31772,7 +32169,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.142";
+  cachedAgentVersion = "0.2.143";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -41203,7 +41600,8 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
   const feedback = verification?.feedbackTurn && process.env.MEMLIN_HOST === "codex" ? codexRestartBinding(verification.feedbackTurn) : null;
   const restart = binding && verification?.codexRestartTurnId ? codexRestartProof(verification.codexRestartTurnId) : null;
   const stop = restart && sessionId && verification?.codexStop;
-  const nativeRows = [];
+  let nativeProof;
+  let nativeCount = 0;
   let nativeStart;
   let legacyDirect = true;
   let contexts = 0;
@@ -41253,7 +41651,7 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
             legacyDirect = false;
           if (turn?.id) restartIds.add(turn.id);
           if (turn?.ownerAlias) restartIds.add(turn.ownerAlias);
-          if (stop && nativeRows.length <= 65536) nativeRows.push(line);
+          if (turn) for (const id of codexMessageIds(row)) restartIds.add(id);
         }
         restart?.observe(row, turn);
         if (cursor && (!turn || !cursorTurn && JSON.stringify(row) !== line))
@@ -41295,13 +41693,26 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
       observedFile: (file2) => {
         if (verification.optional) verification.optional.file = file2;
       },
+      extendedRestart: !!stop && (!!stop.extended || !!stop.groupVeto || !!verification.firstCodexTurn),
+      firstCodexTurn: verification.firstCodexTurn,
       codexRestart: restart ? () => nativeStart === void 0 ? void 0 : {
         start: nativeStart,
         turnId: verification.codexRestartTurnId,
         ids: restartIds,
         veto: () => {
           unbound = true;
-        }
+        },
+        observe: stop && sessionId ? (line) => {
+          if (++nativeCount > 65536) return;
+          nativeProof ??= codexInterruption(
+            sessionId,
+            passiveCodexUsage,
+            stop.cwd,
+            { previous: stop.previous, verifiedBinding: binding?.result() === "verified" }
+          );
+          const row = JSON.parse(line);
+          nativeProof.observe(row, line, parseTranscriptTurn(row, true, sessionId));
+        } : void 0
       } : void 0,
       guardRestartFile: restart || verification.optional ? (guard) => {
         if (restart) restartGuard = guard;
@@ -41319,6 +41730,8 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
     } : void 0
   );
   if (unbound || lastOwnerWasReplay || isolated && !latestOwner) return null;
+  if (stop && clipped && nativeProof && !nativeProof.result()) return null;
+  if (stop && stop.groupVeto && (!nativeProof || [...restartIds].some(stop.groupVeto))) return null;
   if (!raw) {
     if (clipped) throw new CaptureVerificationError();
     return null;
@@ -41391,29 +41804,19 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
       break;
     }
   }
-  const clippedRestart = omittedCurrent && !priorAnswer;
-  if (clippedRestart) {
-    if (!stop || !stop.exactGap || nativeStart === void 0) throw new CaptureVerificationError();
+  const independentRestart = omittedCurrent && !priorAnswer || !!(stop && stop.groupVeto);
+  if (independentRestart) {
+    if (!stop || !stop.exactGap && !stop.groupVeto && !verification?.firstCodexTurn || nativeStart === void 0)
+      throw new CaptureVerificationError();
     const text2 = userTexts[0];
     if (userTexts.length !== 1 || !text2 || !explicitSessionCancellation(text2, null) && (!/^new objective:/i.test(text2) || explicitOwnerSelection({ user_message: text2, previous: null })?.action !== "replace")) return null;
   }
   const match = binding?.result();
-  if (match === "unverified" || clippedRestart || match === "verified" && (stop || !legacyDirect || contexts !== 1)) {
-    if (!stop || !sessionId || clipped && !clippedRestart || nativeRows.length > 65536 || !binding?.beforeStart() || !latestOwner || latestOwner.duplicate || !latestOwner.id || userIds.length !== 1 || userIds[0] !== latestOwner.id || !confirmedFinal || priorAnswer || harnessFollowup) return null;
-    const proof = codexInterruption(
-      sessionId,
-      passiveCodexUsage,
-      stop.cwd,
-      match === "verified" ? { ...stop, verifiedBinding: true } : stop
-    );
-    for (let i = nativeRows.length - 1; i >= 0; i--) {
-      const line = nativeRows[i];
-      const row = JSON.parse(line);
-      proof.observe(row, line, parseTranscriptTurn(row, true, sessionId));
-    }
-    const verified = proof.result();
+  if (match === "unverified" || independentRestart || match === "verified" && (stop || !legacyDirect || contexts !== 1)) {
+    if (!stop || !sessionId || clipped && !independentRestart || nativeCount > 65536 || !binding?.beforeStart() || !latestOwner || latestOwner.duplicate || !latestOwner.id || userIds.length !== 1 || userIds[0] !== latestOwner.id || !confirmedFinal || priorAnswer || harnessFollowup) return null;
+    const verified = nativeProof?.result();
     if (!verified?.answer || verified.answer !== stop.answer || verified.owners !== 1 || verified.id !== verification?.codexRestartTurnId) return null;
-    if (clippedRestart) assistantText = "";
+    if (independentRestart) assistantText = "";
   }
   if (match === "verified" || match === "unverified") {
     if (!restartGuard || !verification?.guardRestartFile) return null;
@@ -43302,14 +43705,17 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
     const key2 = { host, session_id: sessionId, cwd };
     const generation = independent2 || nativeCursor || host === "codex" && payload.turn_id || hasCaptureGap(host, sessionId) ? readContextGeneration(key2) : void 0;
     let checkMove;
+    let checkGroup;
+    let groupVeto;
     let verifyFile;
     const recheck = async () => {
-      if (independent2 || nativeCursor || verifyFile || checkMove) {
-        if ((independent2 || nativeCursor) && !verifyFile) throw new CaptureVerificationError();
+      if (independent2 || nativeCursor || verifyFile || checkMove || checkGroup) {
+        if ((independent2 || nativeCursor || checkGroup) && !verifyFile) throw new CaptureVerificationError();
         signal.throwIfAborted();
         await recheckCaptureBinding(ctx, cwd, identity);
         if (!generation || !contextGenerationMatches(key2, generation)) throw new CheckpointRecoveryConflict();
         await checkMove?.();
+        await checkGroup?.();
         await verifyFile?.();
       }
       await ensureCaptureAllowed(identity);
@@ -43349,12 +43755,39 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
       };
     }, {
       boundary: captureBoundary,
+      signal,
       exact: () => {
         exactGap = true;
       },
       bind: (matches) => {
         previousTurn = matches;
-      }
+      },
+      verifyRecovery: host === "codex" && payload.turn_id ? async (proof) => {
+        if (!ctx.workspaceBound || !ctx.workspaceRoot || !identity.projectId || !generation || routing.lookupFailed || routing.hazard !== "none" || !routing.confirmedRoute || independent2 || nativeCursor || ctx.privateSession || ctx.readOnlySession || !payload.last_assistant_message || !codexRestartProof(payload.turn_id)) return false;
+        const git2 = await resolveGitWorkspaceIdentity(cwd);
+        if (git2.state === "unknown" || git2.state !== "none" && git2.repository_root !== ctx.workspaceRoot)
+          return false;
+        await recheckCaptureBinding(ctx, cwd, identity);
+        await ensureCaptureAllowed(identity);
+        const guard = await verifyStandingPrefixes(
+          file2,
+          sessionId,
+          captureBoundary,
+          proof.floors,
+          void 0,
+          signal,
+          proof.prior
+        );
+        checkGroup = async () => {
+          if (await captureLevel(proof.alias, Date.now(), identity.accountId) || await currentCaptureBoundary(sessionId) !== captureBoundary || proof.alias !== sessionId && await currentCaptureBoundary(proof.alias) !== captureBoundary)
+            throw new CaptureVerificationError();
+          await proof.recheck();
+          await guard();
+        };
+        await checkGroup();
+        groupVeto = proof.veto;
+        return !proof.interrupted(payload.turn_id) && !proof.veto(payload.turn_id);
+      } : void 0
     }).catch(async (error40) => {
       await recordCaptureGap(
         scope,
@@ -43364,10 +43797,14 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
       );
       throw error40;
     });
+    if (acknowledge?.recoveryGap === false)
+      return { status: "unconfirmed", reason: "checkpoint_cutoff_unverified", stage };
     stage = "journal";
     const pending = await inputs.pendingInputs();
     const journal = new CheckpointJournal(identity);
     const receipt = await inputs.latestReceipt();
+    if (acknowledge?.recoveryGap && (receipt || pending.length || !groupVeto || !checkGroup || await inputs.sessionHasPending() || (await journal.pending()).length))
+      throw new CheckpointRecoveryConflict();
     if (independent2 && (!receipt || receipt.uncertain || acknowledge || pending.length || (await journal.pending()).length)) throw new CheckpointRecoveryConflict();
     interrupted = !receipt && hasCaptureFloor(identity.captureBoundary) && (pending.length > 0 || await inputs.sessionHasPending() || (await journal.pending()).length > 0);
     if (interrupted && (!routing.confirmedRoute || !identity.projectId || acknowledge || routing.hazard !== "none" || pending.length !== 1 || pending[0].base))
@@ -43387,8 +43824,11 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
     let duplicatePrefix;
     let verifyDuplicate;
     let coveredCompletion = false;
+    const boundNative = host === "codex" && !nativeCursor && !independent2 && !!generation && !!identity.projectId && !!ctx.workspaceRoot && !!ctx.workspaceBound && !ctx.readOnlySession && !ctx.privateSession && routing.confirmedRoute && !routing.lookupFailed && routing.hazard === "none" && !!payload.last_assistant_message && !!payload.turn_id;
+    const firstNative = boundNative && !acknowledge && !previousSources.length && !held && !hasCaptureFloor(captureBoundary) && (await fs20.lstat(file2)).size > TRANSCRIPT_SCAN_BYTES && !(await journal.pending()).length && !await inputs.sessionHasPending();
     const exchange = await readLastExchange(payload.transcript_path, sessionId, {
       previous: previousSources,
+      firstCodexTurn: firstNative ? { cwd } : void 0,
       optional: optional2,
       coveredExchange: !acknowledge && !interrupted && !priorAttempt && routing.confirmedRoute && !routing.lookupFailed && routing.hazard === "none" && !ctx.readOnlySession && !ctx.privateSession ? (verified, guard) => {
         duplicatePrefix = verified;
@@ -43403,9 +43843,11 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
         cwd,
         answer: payload.last_assistant_message,
         previous: priorAttempt ? void 0 : previousTurn,
-        exactGap: exactGap && !routing.lookupFailed
+        exactGap: exactGap && !routing.lookupFailed,
+        extended: exactGap && boundNative,
+        groupVeto
       } : void 0,
-      codexRestartTurnId: host === "codex" && acknowledge && !receipt && !pending.length && routing.confirmedRoute && routing.hazard === "none" && hasCaptureFloor(captureBoundary) ? payload.turn_id ?? null : void 0,
+      codexRestartTurnId: firstNative ? payload.turn_id : host === "codex" && acknowledge && !receipt && !pending.length && routing.confirmedRoute && routing.hazard === "none" && hasCaptureFloor(captureBoundary) ? payload.turn_id ?? null : void 0,
       guardRestartFile: (assertCurrent) => {
         verifyFile = assertCurrent;
       },
@@ -43470,9 +43912,13 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
         const file22 = payload.transcript_path;
         const floor = await sampleCaptureFloor(file22);
         if (!floor.bytes || !floor.sha256 || floor.chars === null) throw error40;
-        const { resolve } = await import("node:path");
-        await verifyCaptureSources(file22, sessionId, [{
-          transcript: createHash10("sha256").update(resolve(file22)).digest("hex"),
+        const native = host === "codex" && payload.turn_id && (exactGap || acknowledge.recoveryGap) && !routing.lookupFailed && ctx.workspaceBound && identity.projectId && !ctx.privateSession && !ctx.readOnlySession && !checkMove && !independent2;
+        await recheckCaptureBinding(ctx, cwd, identity);
+        await ensureCaptureAllowed(identity);
+        await checkGroup?.();
+        const veto = native ? await verifyCodexGapExtension(file22, sessionId, captureBoundary, floor, signal) : void 0;
+        if (!veto) await verifyCaptureSources(file22, sessionId, [{
+          transcript: createHash10("sha256").update(path27.resolve(file22)).digest("hex"),
           boundary: identity.captureBoundary,
           bytes: floor.bytes,
           sha256: floor.sha256
@@ -43483,7 +43929,8 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
         await ensureCaptureAllowed(identity);
         if (!await captureGapSnapshot(scope) || await inputs.latestReceipt() || await inputs.sessionHasPending() || (await inputs.pendingInputs()).length || (await journal.pending()).length) throw error40;
         signal.throwIfAborted();
-        await recordCaptureGap(scope, async () => floor, transcriptSessionId);
+        await checkGroup?.();
+        await recordCaptureGap(scope, async () => floor, transcriptSessionId, false, void 0, veto);
       }
       throw error40;
     });
@@ -43790,6 +44237,10 @@ async function runCaptureHandler(payload, opts, cursorEnd) {
   );
   mark("git");
   if (gate) process.stdout.write(JSON.stringify(gate));
+  if (opts.identityConflict) {
+    process.stderr.write("[memlin] Conflicting native session identifiers. Session checkpoint withheld.\n");
+    return { status: "skipped", reason: "binding_mismatch", ...gate ? { decisionEmitted: true } : {} };
+  }
   if (opts.delegated || isDelegatedHook(payload)) {
     return { status: "skipped", reason: "delegated_turn", ...gate ? { decisionEmitted: true } : {} };
   }
@@ -44103,7 +44554,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.2.142";
+  const version3 = "0.2.143";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
@@ -44203,6 +44654,7 @@ async function main(deadlineAt) {
   process.env.MEMLIN_HOST = "codex";
   const input = await readActiveHookInput();
   const { sessionId } = bindCodexSession(input);
+  const conflict = input?.thread_id !== void 0 && input.session_id !== void 0 && input.thread_id !== input.session_id;
   const checkpoint = await runStopHandler(
     {
       transcript_path: input?.transcript_path,
@@ -44212,7 +44664,7 @@ async function main(deadlineAt) {
       turn_id: input?.turn_id,
       stop_hook_active: input?.stop_hook_active === true
     },
-    { urgentDecisionHost: "codex", deadlineAt, delegated: isDelegatedHook(input) }
+    { urgentDecisionHost: "codex", deadlineAt, delegated: isDelegatedHook(input), identityConflict: conflict }
   );
   if (sessionId && (checkpoint.reason === "written" || checkpoint.status === "unconfirmed" || checkpoint.reason === "private" || checkpoint.reason === "read_only")) {
     await resetContextGeneration({
