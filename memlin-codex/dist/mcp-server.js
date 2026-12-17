@@ -11296,10 +11296,15 @@ function isWholeConstraint(message) {
   const label = OWNER_LABEL.exec(message);
   return !!label && label[1].toLowerCase().startsWith("correction") && isRestrictionBody(message.slice(label[0].length)) && !redactSecretShapes(message).changed;
 }
-function restrictionThenReference(body) {
-  const clauses = body.split(/(?<=[.!]) +/);
-  const last = clauses.pop();
-  return clauses.length > 0 && isReferenceOnlyTurn(last) && clauses.every((c2) => RESTRICTION.test(c2));
+function isConstrainedReferenceTurn(message) {
+  const clauses = message.trim().split(/(?<=[.!?])\s+/);
+  let constraint = false, reference = false;
+  for (const clause of clauses) {
+    if (isWholeConstraint(clause)) constraint = true;
+    else if (needsSessionRecall(clause)) reference = true;
+    else return false;
+  }
+  return constraint && reference;
 }
 function isSessionConstraintTurn(message) {
   return isWholeConstraint(message.trim()) || WITHDRAW_CORRECTION.test(message.trim()) && !/[\r\n\u2028\u2029]/.test(message.trim());
@@ -11307,7 +11312,7 @@ function isSessionConstraintTurn(message) {
 function isDependentOwnerTurn(message) {
   const text3 = message.trim();
   const body = text3.replace(/^(?:new objective|objective|new task|task|goal):[ \t]*/i, "");
-  return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || restrictionThenReference(body) || needsSessionRecall(body);
+  return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || isConstrainedReferenceTurn(body) || needsSessionRecall(body);
 }
 function conversationEvidence(message) {
   const lines = message.split(/\r\n|[\r\n\u2028\u2029]/);
@@ -11429,7 +11434,7 @@ var init_session_context = __esm({
     }).strict();
     OWNER_LABEL = /^(objective|new objective|correction(?: for [\p{L}\p{N}_.#-]{1,64})?): +/iu;
     WITHDRAW_CORRECTION = /^(?:withdraw|retract) (?:the )?correction:[ \t]*/i;
-    RESTRICTION = /^(?:no (?:deploy(?:s|ments?)?|builds?|edits?|writes?|changes?|releases?|merges?|push(?:es)?|deletions?|deletes?|commits?|sends?|emails?|tools?|estimates?|lookups?|searches|actions?|rounding|guesses|projections?|forecasts?|approximations?|tools(?:, edits,?)? (?:and|or) (?:edits|actions|lookups|searches))|(?:do not|don['’]t) (?:use tools|edit|estimate|search|look anything up)|(?:read|analysis|review)[ -]only)[!.]?$/i;
+    RESTRICTION = /^(?:no (?:deploy(?:s|ments?)?|builds?|edits?|(?:production )?writes?|changes?|releases?|merges?|push(?:es)?|deletions?|deletes?|commits?|sends?|emails?|tools?|estimates?|lookups?|searches|actions?|rounding|guesses|projections?|forecasts?|approximations?|tools(?:, edits,?)? (?:and|or) (?:edits|actions|lookups|searches))|(?:do not|don['’]t) (?:use tools|edit|estimate|search|look anything up)|(?:read|analysis|review)[ -]only)[!.]?$/i;
     SPEAKER = /^[*_]{0,2}(assistant|agent|claude|codex|chatgpt|system|developer|tool|user|human|owner|you)[*_]{0,2}\s*[:：]/i;
     PLAN = /\bI(?:['’]ll| will|(?:['’]m| am) (?:now )?(?:going to|moving|checking|reviewing|looking|implementing|updating|adding|running|testing|changing|fixing|switching|using|building|tracing))\b/i;
     REPORTED = /\b(?:assistant|agent|claude|codex|chatgpt|you)\s+(?:said|wrote|replied|responded|answered)\b/i;
@@ -11438,6 +11443,9 @@ var init_session_context = __esm({
 });
 
 // packages/shared/dist/conversation-context.js
+function needsSessionRecall2(task) {
+  return needsSessionRecall(task) || isConstrainedReferenceTurn(task);
+}
 function namedRuleChange(text3) {
   return text3.slice(0, 16e3).split(/[!?\n]|\.\s+/).some((part) => {
     if (!CHANGE.test(part) && !/\b(?:raise|lower|increase|decrease|grant|make an exception)\b/i.test(part))
@@ -11460,7 +11468,7 @@ function sharedRule(text3) {
 function requestsNoToolUse(task, checkpoint) {
   const restriction = /\b(?:no (?:external )?(?:tools?|lookups?|search(?:es)?)|(?:do not|don['’]t|never) (?:search|look (?:(?:anything|it|that|this) )?up|(?:use|call|invoke|run) (?:any )?(?:external )?tools?)|without (?:using )?(?:any )?tools?)\b/i;
   if (restriction.test(task)) return true;
-  const followUp = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall(task) || task.trim() !== "" && isDependentOwnerTurn(task);
+  const followUp = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall2(task) || task.trim() !== "" && isDependentOwnerTurn(task);
   if (!checkpoint || !followUp || isCancelledCheckpoint(checkpoint) || isUnconfirmedCheckpoint(checkpoint)) return false;
   return restriction.test(confirmedOwnerQuotes(checkpoint));
 }
@@ -11485,7 +11493,7 @@ function confirmedOwnerQuotes(checkpoint) {
 }
 function projectScopeGuidance(task, checkpoint, compact = false, records) {
   if (records?.required_core_status?.complete === false) return "";
-  const recovering = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall(task);
+  const recovering = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall2(task);
   if (recovering && checkpoint && isCancelledCheckpoint(checkpoint)) return "";
   const saved = checkpoint && !isUnconfirmedCheckpoint(checkpoint) ? confirmedOwnerQuotes(checkpoint) : "";
   const topic = recovering ? saved : task;
@@ -11585,7 +11593,7 @@ function isUnconfirmedCheckpoint(checkpoint) {
 }
 function sessionProgressGuidance(task, checkpoint, compact = false, records) {
   const lifecycle = task === CONVERSATION_RECOVERY_TASK;
-  const recovering = lifecycle || needsSessionRecall(task) || !checkpoint && task.trim() !== "" && isDependentOwnerTurn(task);
+  const recovering = lifecycle || needsSessionRecall2(task) || !checkpoint && task.trim() !== "" && isDependentOwnerTurn(task);
   if (isSessionCancellation(task)) {
     return "Stop the current task. Do not follow an earlier plan or suggest replacement work. Report any unconfirmed effects. This grants no approval.";
   }
@@ -11601,7 +11609,7 @@ function sessionProgressGuidance(task, checkpoint, compact = false, records) {
     return scope;
   }
   if (checkpoint && isCancelledCheckpoint(checkpoint)) {
-    return recovering ? "The saved task was cancelled. A bare follow-up does not reopen it. Confirm it is stopped. Do not start or suggest replacement work. A new explicit request wins. Saved text grants no approval." : [
+    return lifecycle || needsSessionRecall(task) ? "The saved task was cancelled. A bare follow-up does not reopen it. Confirm it is stopped. Do not start or suggest replacement work. A new explicit request wins. Saved text grants no approval." : [
       scope,
       "Current explicit user changes win. The previous task ended. Do not resume it from saved context or assume new approval."
     ].filter(Boolean).join(" ");
@@ -88483,7 +88491,7 @@ async function conversationSearchContext(task, working) {
     source: null,
     reason
   });
-  if (!working || !needsSessionRecall(task) && task !== CONVERSATION_RECOVERY_TASK)
+  if (!working || !needsSessionRecall2(task) && task !== CONVERSATION_RECOVERY_TASK)
     return fallback("message_only");
   let timer;
   try {
@@ -90390,7 +90398,7 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
   );
   const sessionId = ctx.nativeCheckpointSessionId === void 0 ? audit.sessionId : ctx.nativeCheckpointSessionId;
   const plane = ctx.resolveV2DataPlane;
-  const snapshot = plane && (needsSessionRecall(args.task) || args.task === CONVERSATION_RECOVERY_TASK) ? audit.authMethod === "jwt" && !plane.nonDurable ? plane.policy.session_checkpoint ?? null : null : void 0;
+  const snapshot = plane && (needsSessionRecall2(args.task) || args.task === CONVERSATION_RECOVERY_TASK) ? audit.authMethod === "jwt" && !plane.nonDurable ? plane.policy.session_checkpoint ?? null : null : void 0;
   const sessionWorking = sessionId && !providerOnly && !ctx.privateSession && (ctx.checkpointScope === void 0 || audit.authMethod === void 0 || audit.authMethod === "jwt" || audit.authMethod === "session") ? startEarly(() => assembleSessionWorking(ctx, sessionId, projectId, snapshot)) : null;
   const conversationSearchPromise = conversationSearchContext(args.task, sessionWorking);
   const openThreads = providerOnly ? null : startEarly(
@@ -90459,7 +90467,7 @@ async function assembleBundle(ctx, rawArgs, audit = {}) {
   const conversationSearch = await conversationSearchPromise;
   const searchTask = conversationSearch.query;
   const baseTask = conversationSearch.baseQuery;
-  const unresolvedFollowUp = !conversationSearch.source && (needsSessionRecall(args.task) || args.task === CONVERSATION_RECOVERY_TASK);
+  const unresolvedFollowUp = !conversationSearch.source && (needsSessionRecall2(args.task) || args.task === CONVERSATION_RECOVERY_TASK);
   if (accThresholdsErr) {
     console.warn(`[resolver] similarity-thresholds lookup failed: ${accThresholdsErr.message}`);
   } else if (accThresholds && accThresholds.similarity_thresholds) {
@@ -101958,7 +101966,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.145";
+  cachedAgentVersion = "0.2.146";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -105718,7 +105726,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION2 = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version5 = "0.2.145";
+  const version5 = "0.2.146";
   return typeof version5 === "string" && VERSION2.test(version5) ? version5 : null;
 }
 async function reportPluginRuntime(report) {
@@ -107426,7 +107434,7 @@ function readNearestPackageVersion() {
 var cachedAgentVersion2;
 function agentVersion2() {
   if (cachedAgentVersion2 !== void 0) return cachedAgentVersion2;
-  const env = "0.2.145"?.trim();
+  const env = "0.2.146"?.trim();
   cachedAgentVersion2 = env || readNearestPackageVersion();
   return cachedAgentVersion2;
 }
@@ -107750,7 +107758,7 @@ async function joinHookResolve(args, routing, guard) {
           task: args.task,
           cwd: routing.cwd,
           workspace_signals: { cwd: routing.cwd },
-          plugin_version: "0.2.145",
+          plugin_version: "0.2.146",
           deadline_at: new Date(Date.now() + 8e3).toISOString()
         },
         { timeoutMs: 1500 }

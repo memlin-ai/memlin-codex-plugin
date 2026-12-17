@@ -9143,10 +9143,15 @@ function isWholeConstraint(message) {
   const label = OWNER_LABEL.exec(message);
   return !!label && label[1].toLowerCase().startsWith("correction") && isRestrictionBody(message.slice(label[0].length)) && !redactSecretShapes(message).changed;
 }
-function restrictionThenReference(body) {
-  const clauses = body.split(/(?<=[.!]) +/);
-  const last = clauses.pop();
-  return clauses.length > 0 && isReferenceOnlyTurn(last) && clauses.every((c) => RESTRICTION.test(c));
+function isConstrainedReferenceTurn(message) {
+  const clauses = message.trim().split(/(?<=[.!?])\s+/);
+  let constraint = false, reference = false;
+  for (const clause of clauses) {
+    if (isWholeConstraint(clause)) constraint = true;
+    else if (needsSessionRecall(clause)) reference = true;
+    else return false;
+  }
+  return constraint && reference;
 }
 function isSessionConstraintTurn(message) {
   return isWholeConstraint(message.trim()) || WITHDRAW_CORRECTION.test(message.trim()) && !/[\r\n\u2028\u2029]/.test(message.trim());
@@ -9154,7 +9159,7 @@ function isSessionConstraintTurn(message) {
 function isDependentOwnerTurn(message) {
   const text2 = message.trim();
   const body = text2.replace(/^(?:new objective|objective|new task|task|goal):[ \t]*/i, "");
-  return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || restrictionThenReference(body) || needsSessionRecall(body);
+  return !body || /^correction(?: for [^:\r\n]{1,64})?:/i.test(body) || isSessionConstraintTurn(body) || isConstrainedReferenceTurn(body) || needsSessionRecall(body);
 }
 function conversationEvidence(message) {
   const lines = message.split(/\r\n|[\r\n\u2028\u2029]/);
@@ -9276,7 +9281,7 @@ var init_session_context = __esm({
     }).strict();
     OWNER_LABEL = /^(objective|new objective|correction(?: for [\p{L}\p{N}_.#-]{1,64})?): +/iu;
     WITHDRAW_CORRECTION = /^(?:withdraw|retract) (?:the )?correction:[ \t]*/i;
-    RESTRICTION = /^(?:no (?:deploy(?:s|ments?)?|builds?|edits?|writes?|changes?|releases?|merges?|push(?:es)?|deletions?|deletes?|commits?|sends?|emails?|tools?|estimates?|lookups?|searches|actions?|rounding|guesses|projections?|forecasts?|approximations?|tools(?:, edits,?)? (?:and|or) (?:edits|actions|lookups|searches))|(?:do not|don['’]t) (?:use tools|edit|estimate|search|look anything up)|(?:read|analysis|review)[ -]only)[!.]?$/i;
+    RESTRICTION = /^(?:no (?:deploy(?:s|ments?)?|builds?|edits?|(?:production )?writes?|changes?|releases?|merges?|push(?:es)?|deletions?|deletes?|commits?|sends?|emails?|tools?|estimates?|lookups?|searches|actions?|rounding|guesses|projections?|forecasts?|approximations?|tools(?:, edits,?)? (?:and|or) (?:edits|actions|lookups|searches))|(?:do not|don['’]t) (?:use tools|edit|estimate|search|look anything up)|(?:read|analysis|review)[ -]only)[!.]?$/i;
     SPEAKER = /^[*_]{0,2}(assistant|agent|claude|codex|chatgpt|system|developer|tool|user|human|owner|you)[*_]{0,2}\s*[:：]/i;
     PLAN = /\bI(?:['’]ll| will|(?:['’]m| am) (?:now )?(?:going to|moving|checking|reviewing|looking|implementing|updating|adding|running|testing|changing|fixing|switching|using|building|tracing))\b/i;
     REPORTED = /\b(?:assistant|agent|claude|codex|chatgpt|you)\s+(?:said|wrote|replied|responded|answered)\b/i;
@@ -9285,10 +9290,13 @@ var init_session_context = __esm({
 });
 
 // packages/shared/dist/conversation-context.js
+function needsSessionRecall2(task) {
+  return needsSessionRecall(task) || isConstrainedReferenceTurn(task);
+}
 function requestsNoToolUse(task, checkpoint) {
   const restriction = /\b(?:no (?:external )?(?:tools?|lookups?|search(?:es)?)|(?:do not|don['’]t|never) (?:search|look (?:(?:anything|it|that|this) )?up|(?:use|call|invoke|run) (?:any )?(?:external )?tools?)|without (?:using )?(?:any )?tools?)\b/i;
   if (restriction.test(task)) return true;
-  const followUp = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall(task) || task.trim() !== "" && isDependentOwnerTurn(task);
+  const followUp = task === CONVERSATION_RECOVERY_TASK || needsSessionRecall2(task) || task.trim() !== "" && isDependentOwnerTurn(task);
   if (!checkpoint || !followUp || isCancelledCheckpoint(checkpoint) || isUnconfirmedCheckpoint(checkpoint)) return false;
   return restriction.test(confirmedOwnerQuotes(checkpoint));
 }
@@ -30651,7 +30659,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.145";
+  cachedAgentVersion = "0.2.146";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -32559,7 +32567,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.2.145";
+  const version3 = "0.2.146";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
@@ -32708,7 +32716,7 @@ function plainRequest(prompt) {
   if (!prompt || prompt.length > 4096 || prompt !== prompt.trim() || /^[/$]/.test(prompt) || /[<>\x00-\x1f\u2028\u2029]/u.test(prompt) || prompt === CONVERSATION_RECOVERY_TASK || parsePrivateCommand(prompt) || containsConversationEvidence(prompt) || redactSecretShapes(prompt).redacted !== prompt) return false;
   const body = prompt.replace(/^(?:new objective|objective|new task|task|goal):\s*/i, "");
   const request = body.replace(/\s+/gu, " ").replace(/^(?:(?:can|could|would|will) you )?(?:please )?(?:just )?/i, "").replace(/\s+please[.!?]*$/i, "");
-  return !isDependentOwnerTurn(request) && !isSessionCancellation(request) && !needsSessionRecall(request) && !/^(?:yes|ok(?:ay)?|continue|resume|proceed|status|keep going|go ahead|stop|cancel|approve[ds]?|do it|try again|go on|thanks?|thank you|the rest|all of (?:it|them|that|this))\b/i.test(request) && !/^(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|where (?:are we|did we)|how (?:is it|are we)|is (?:it|this|that)|are (?:we|you))\b/i.test(request) && !/^(?:fix|deploy|ship|merge|review|test|release|run|update|change|finish|check|do) (?:it|that|this|them|everything|the same|the rest|all(?= of\b|[.!?]*$| now\b))\b/i.test(request) && (request.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) >= 2;
+  return !isDependentOwnerTurn(request) && !isSessionCancellation(request) && !needsSessionRecall2(request) && !/^(?:yes|ok(?:ay)?|continue|resume|proceed|status|keep going|go ahead|stop|cancel|approve[ds]?|do it|try again|go on|thanks?|thank you|the rest|all of (?:it|them|that|this))\b/i.test(request) && !/^(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|where (?:are we|did we)|how (?:is it|are we)|is (?:it|this|that)|are (?:we|you))\b/i.test(request) && !/^(?:fix|deploy|ship|merge|review|test|release|run|update|change|finish|check|do) (?:it|that|this|them|everything|the same|the rest|all(?= of\b|[.!?]*$| now\b))\b/i.test(request) && (request.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) >= 2;
 }
 function decode(line) {
   const value = JSON.parse(line);
@@ -41680,7 +41688,7 @@ async function runCompanionPath(mode, input, prompt, cwd, beganAt, systemMessage
     session_id: input.session_id ?? null,
     turn_id: input.turn_id,
     join_only: mode === "full",
-    plugin_version: "0.2.145",
+    plugin_version: "0.2.146",
     deadline_at: new Date(beganAt + CODEX_RESOLVE_BUDGET_MAX_MS).toISOString(),
     workspace_signals: { cwd }
   };
@@ -41927,7 +41935,7 @@ async function main() {
   pendingDecision = mode === "hot" ? await takeSessionDecisions({ sessionId, host: "codex", cwd }) : null;
   const scribeNotice = mode === "hot" ? await takeCorrectionNotice(sessionId ?? void 0) + await takeScribeNotice(sessionId ?? void 0) : "";
   const scribeSystemMessage = noticeSystemMessage(scribeNotice);
-  const recoverSession = !!sessionId && (checkpoint === "current" || checkpoint === "verify" || needsSessionRecall(prompt) || isDependentOwnerTurn(prompt));
+  const recoverSession = !!sessionId && (checkpoint === "current" || checkpoint === "verify" || needsSessionRecall2(prompt) || isDependentOwnerTurn(prompt));
   const foregroundOnly = recoverSession || hookResolveTask(prompt) !== prompt.trim() || !!await hookCaptureLevel(cwd, sessionId).catch(() => true);
   if (mode === "full") {
     if (!foregroundOnly) await runCompanionPath("full", input, prompt, cwd, beganAt, "");
