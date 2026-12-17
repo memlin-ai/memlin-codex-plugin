@@ -1,6 +1,6 @@
 {
   "name": "memlin",
-  "version": "0.2.140",
+  "version": "0.2.142",
   "description": "Shared project context, decisions, and experience for Codex and every coding agent.",
   "author": {
     "name": "Memlin",
