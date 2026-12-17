@@ -9103,11 +9103,12 @@ var STATUS_REQUEST, FOLLOW_UP_STATUS, FOLLOW_UP_ALL, FOLLOW_UP_IF_OPEN, REFERENC
 var init_owner_turns = __esm({
   "packages/shared/dist/owner-turns.js"() {
     "use strict";
-    STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|what else is (?:left|remaining)|where (?:are we|did we leave off|does (?:this|it) stand)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
+    STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|what else is (?:left|remaining)|where (?:are we|did we leave off|does (?:this|it) stand)|status(?: update)?|how (?:are we (?:doing|looking)|is it going|much longer|close are we)|can I get (?:an |a status )?update)(?: please)?\s*[?.!]*$/i;
     FOLLOW_UP_STATUS = /^what(?: is|['’]?s)? next then(?: please)?[?.!]*$/i;
     FOLLOW_UP_ALL = /^(?:(?:yes|ok|okay)[,;:]?\s+)?(?:please\s+)?(?:continue|proceed)(?:\s+with)?\s+all(?:\s+of\s+(?:it|this|that|them))?(?:\s+please)?[?.!]*$/i;
     FOLLOW_UP_IF_OPEN = /^if (?:it(?: is|['’]?s)|it remains) (?:still )?open,? (?:then )?(?:please )?(?:continue|keep going|proceed)(?: please)?[?.!]*$/i;
     REFERENCE_ONLY_TURN_PATTERNS = [
+      /^\s*(?:(?:yes|ok|okay)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?resume(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:please\s+)?(continue|keep going|go on|go ahead|proceed|try again|one more time|tell me more)(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(do|fix|change|update|ship|deploy|release|merge|apply|open|show|explain|expand|remove|delete|revert|retry|run|test|review|check)\s+(it|that|this|them|those|these|the same)(?:\s+please)?\s*[?.!]*$/i,
@@ -28821,7 +28822,7 @@ function lateCommand(row, line, sessionId, previous) {
     "duration"
   ].includes(k)) && JSON.stringify(row) === line;
 }
-function codexInterruption(sessionId, usage, cwd) {
+function codexInterruption(sessionId, usage, cwd, postGap) {
   let eligible = true;
   let id;
   let previous;
@@ -28830,6 +28831,9 @@ function codexInterruption(sessionId, usage, cwd) {
   let second = false;
   let owners = 0;
   let answer;
+  let contexts = 0;
+  let retainedOnly = false;
+  let delayed = false;
   const seen = /* @__PURE__ */ new Set();
   return {
     observe(row, line, turn) {
@@ -28844,6 +28848,7 @@ function codexInterruption(sessionId, usage, cwd) {
       const reject = () => {
         eligible = false;
       };
+      if (postGap && (ended || !p || !id && !start || start && [p.turn_attribution?.turn_id, p.turn_attribution?.root_turn_id].some((value) => value !== void 0 && value !== p.turn_id))) return reject();
       if (!Number.isSafeInteger(row.ordinal) || row.ordinal < 0 || ordinal !== void 0 && row.ordinal !== ordinal + 1 || [row, p].some((part) => conflictingOwnerMetadata(part, sessionId)) || event === "turn_aborted") return reject();
       ordinal = row.ordinal;
       if (start || event === "task_complete") {
@@ -28851,7 +28856,7 @@ function codexInterruption(sessionId, usage, cwd) {
           return reject();
         if (start) {
           if (second || id && !ended || id === p.turn_id || p.turn_attribution?.turn_trigger !== "user" || conflictingOwnerMetadata(p.turn_attribution, sessionId)) return reject();
-          second = !!id;
+          second = !!id || !!postGap;
           previous = id;
           id = p.turn_id;
           ended = false;
@@ -28864,9 +28869,17 @@ function codexInterruption(sessionId, usage, cwd) {
         return;
       }
       if (previous && !answer && !turn && lateCommand(row, line, sessionId, previous)) return;
+      if (postGap && !turn && !answer && owners === 1 && p?.turn_id !== id && typeof p?.turn_id === "string" && CODEX_TURN_ID.test(p.turn_id) && lateCommand(row, line, sessionId, p.turn_id) && postGap.previous?.(p.turn_id)) {
+        if (seen.has(p.item.id)) return reject();
+        seen.add(p.item.id);
+        delayed = true;
+        return;
+      }
       const chat = chatMetadata(p);
       const raw = p?.internal_chat_message_metadata_passthrough;
       if (chat === null || typeof raw === "string" && JSON.stringify(chat) !== raw || [row, p, chat].some((part) => part && [part.turn_id, part.root_turn_id].some((value) => value !== void 0 && value !== id)) || row.type === "turn_context" && (p?.turn_id !== id || p?.cwd !== void 0 && (!cwd || typeof p.cwd !== "string" || !path10.isAbsolute(p.cwd) || p.cwd.split(/[\\/]/).includes("..") || path10.normalize(p.cwd + path10.sep) !== path10.normalize(cwd + path10.sep)))) return reject();
+      if (postGap && (conflictingOwnerMetadata(chat, sessionId) || row.type === "turn_context" && (++contexts !== 1 || owners || !p?.cwd || JSON.stringify(row) !== line)))
+        return reject();
       if (answer) {
         const bound = row.type === "token_usage_record" && p && p.turn_id === id && Object.keys(p).every((name) => name === "turn_id");
         if (turn || row.metadata !== void 0 || !bound && !(event === "token_count" && usage(p)) || JSON.stringify(row) !== line.replace(/("used_percent":\d+)\.0(?=[,}])/g, "$1")) return reject();
@@ -28874,24 +28887,29 @@ function codexInterruption(sessionId, usage, cwd) {
       }
       if (!turn && row.type === "response_item" && (p?.role === "user" || p?.role === "assistant"))
         return reject();
+      if (postGap && turn?.harnessOnly) return reject();
       if (!turn || turn.harnessOnly) return;
       if (ended || turn.captureBlocked || turn.codexTurnId !== id || row.type !== "response_item" || !turn.id || turn.id.length > 128 || p?.id !== turn.id || seen.has(turn.id) || seen.size >= 65536)
         return reject();
       seen.add(turn.id);
       if (turn.role === "user") {
         const kinds = chat?.content_item_kinds;
-        if (!turn.ownerEvidence || codexOwnerTurnId(row) !== id || JSON.stringify(row) !== line || p.status !== void 0 && p.status !== "completed" || kinds !== void 0 && (!Array.isArray(kinds) || kinds.length !== 1 || kinds[0] !== "user.text") || p?.content?.length !== 1 || p.content[0]?.type !== "input_text" || chat?.content_item_metadata?.[0]?.provenance?.type !== "user")
+        if (postGap && (owners || contexts !== 1) || !turn.ownerEvidence || codexOwnerTurnId(row) !== id || JSON.stringify(row) !== line || p.status !== void 0 && p.status !== "completed" || kinds !== void 0 && (!Array.isArray(kinds) || kinds.length !== 1 || kinds[0] !== "user.text") || p?.content?.length !== 1 || p.content[0]?.type !== "input_text" || chat?.content_item_metadata?.[0]?.provenance?.type !== "user")
           return reject();
         owners++;
       } else if (!owners) return reject();
       else if (turn.phase !== "commentary") {
         const retained = row.metadata?.retained_source ?? p.metadata?.retained_source;
+        if (postGap) {
+          if (p.status !== "completed" || raw !== void 0 && codexOwnerTurnId(row) !== id) return reject();
+          retainedOnly = raw === void 0 && !!retained;
+        }
         if (!second || turn.phase !== "final" || codexOwnerTurnId(row) !== id && !retained || p?.phase !== "final_answer" || p.status !== void 0 && p.status !== "completed" || JSON.stringify(row) !== line || p?.content?.length !== 1 || p.content[0]?.type !== "output_text" || typeof p.content[0].text !== "string" || !p.content[0].text.trim()) return reject();
         answer = p.content[0].text;
       }
     },
     result() {
-      return eligible && second && id && owners && (!ended || answer) ? { id, owners, answer } : void 0;
+      return eligible && second && id && owners && (!ended || answer) && (!postGap || retainedOnly || delayed) ? { id, owners, answer } : void 0;
     }
   };
 }
@@ -30025,7 +30043,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.140";
+  cachedAgentVersion = "0.2.141";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -31933,7 +31951,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.2.140";
+  const version3 = "0.2.141";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
@@ -34293,6 +34311,7 @@ ${rendered}
 }
 
 // packages/plugin-core/dist/standing-guidance.js
+init_dist();
 import { realpath } from "node:fs/promises";
 
 // packages/plugin-core/dist/cli/compile-bundle.js
@@ -40612,6 +40631,7 @@ function verifiedStandingRules(result, host, account, project, user) {
   return result.bundle;
 }
 async function readStandingGuidance(input) {
+  if (typeof input.prompt !== "string" || !plainRequest(input.prompt) || requestsNoToolUse(input.prompt)) return null;
   if (("stillCurrent" in input ? input.host !== "antigravity" : !["claude-code", "codex", "cursor"].includes(input.host)) || !input.sessionId || !input.transcriptPath || isDelegatedHook(input.payload)) return null;
   const signal = AbortSignal.timeout(2800);
   return Promise.race([
@@ -41005,7 +41025,7 @@ async function runCompanionPath(mode, input, prompt, cwd, beganAt, systemMessage
     session_id: input.session_id ?? null,
     turn_id: input.turn_id,
     join_only: mode === "full",
-    plugin_version: "0.2.140",
+    plugin_version: "0.2.141",
     deadline_at: new Date(beganAt + CODEX_RESOLVE_BUDGET_MAX_MS).toISOString(),
     workspace_signals: { cwd }
   };

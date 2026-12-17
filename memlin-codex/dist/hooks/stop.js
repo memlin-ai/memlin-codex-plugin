@@ -9421,8 +9421,9 @@ var STATUS_REQUEST, REFERENCE_ONLY_TURN_PATTERNS;
 var init_owner_turns = __esm({
   "packages/shared/dist/owner-turns.js"() {
     "use strict";
-    STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|what else is (?:left|remaining)|where (?:are we|did we leave off|does (?:this|it) stand)|status(?: update)?|how (?:are we doing|is it going))(?: please)?\s*[?.!]*$/i;
+    STATUS_REQUEST = /^\s*(?:what(?: is|['’]?s)? (?:next|left|remaining|the status)|what else is (?:left|remaining)|where (?:are we|did we leave off|does (?:this|it) stand)|status(?: update)?|how (?:are we (?:doing|looking)|is it going|much longer|close are we)|can I get (?:an |a status )?update)(?: please)?\s*[?.!]*$/i;
     REFERENCE_ONLY_TURN_PATTERNS = [
+      /^\s*(?:(?:yes|ok|okay)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?resume(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(yes|no|yeah|yep|nope|ok|okay|sure|right|sounds good|got it)\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:please\s+)?(continue|keep going|go on|go ahead|proceed|try again|one more time|tell me more)(?:\s+please)?\s*[?.!]*$/i,
       /^\s*(?:(?:yes|yeah|yep|ok|okay|sure|right|sounds good)[,;:]?\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(do|fix|change|update|ship|deploy|release|merge|apply|open|show|explain|expand|remove|delete|revert|retry|run|test|review|check)\s+(it|that|this|them|those|these|the same)(?:\s+please)?\s*[?.!]*$/i,
@@ -28149,7 +28150,10 @@ async function independentGapSnapshot(identity, host, file2) {
   }
   return hash([target, records]);
 }
-async function recordCaptureGap(scope, sample, transcriptId, excludeOnly = false) {
+function interruptedTurnKey(scope, prefix, id) {
+  return hash(["interrupted-codex-v1", scopeKey(scope), scope.route, scope.transcriptPath, prefix, id]);
+}
+async function recordCaptureGap(scope, sample, transcriptId, excludeOnly = false, interrupted) {
   const name = hash(scope.host) + "." + randomUUID2();
   const dir = folder(scope.sessionId);
   await fs3.mkdir(dir, { recursive: true, mode: 448 });
@@ -28157,12 +28161,16 @@ async function recordCaptureGap(scope, sample, transcriptId, excludeOnly = false
   const pending = path3.join(dir, name + ".pending");
   const file2 = await fs3.open(pending, "wx", 384);
   try {
+    const floor = await sample();
+    if (interrupted && scope.host === "codex" && scope.transcriptPath && scope.route && !excludeOnly && floor?.bytes === interrupted.bytes && floor.sha256 === interrupted.sha256) {
+      floor.interruptedTurn = interruptedTurnKey(scope, interrupted.sha256, interrupted.turnId);
+    }
     const fields = {
       format: 1,
       scope: scopeKey(scope),
       workspace: workspaceKey(scope),
       route: scope.route ? hash(scope.route) : null,
-      floor: await sample()
+      floor
     };
     const origin = await gapOrigin(scope, name, fields).catch(() => void 0);
     const record2 = JSON.stringify({ ...fields, origin });
@@ -28187,9 +28195,10 @@ var CaptureScopeMismatch = class extends Error {
   }
   unconfirmedRoute;
 };
-async function captureGapSnapshot(scope, verifyMove) {
+async function captureGapSnapshot(scope, verifyMove, previousTurn) {
   const { host, sessionId, cwd } = scope;
-  const snapshot = (await entries(sessionId)).filter((file2) => active(host, file2));
+  const files = await entries(sessionId);
+  const snapshot = files.filter((file2) => active(host, file2));
   if (!snapshot.length) return null;
   const records = await Promise.all(snapshot.map((name) => read(sessionId, name)));
   const moved = records.filter((r) => r.scope !== scopeKey(scope));
@@ -28213,6 +28222,11 @@ async function captureGapSnapshot(scope, verifyMove) {
       legacy,
       prior: prior.filter((r) => r.route === route).map((r) => r.floor)
     });
+  }
+  if (previousTurn && host === "codex" && !moved.length && records.length === 1 && files.every((file2) => file2.startsWith(hash(host) + ".")) && records[0].route === route && hash(records[0].floor) === previousTurn.boundary) {
+    const { interruptedTurn, sha256 } = records[0].floor;
+    if (sha256 && interruptedTurn && /^[a-f0-9]{64}$/.test(interruptedTurn))
+      previousTurn.bind((id) => interruptedTurnKey(scope, sha256, id) === interruptedTurn);
   }
   return async () => {
     await resetContextGeneration({ cwd, host, session_id: sessionId });
@@ -28813,7 +28827,7 @@ function lateCommand(row, line, sessionId, previous) {
     "duration"
   ].includes(k)) && JSON.stringify(row) === line;
 }
-function codexInterruption(sessionId, usage, cwd) {
+function codexInterruption(sessionId, usage, cwd, postGap) {
   let eligible = true;
   let id;
   let previous;
@@ -28822,6 +28836,9 @@ function codexInterruption(sessionId, usage, cwd) {
   let second = false;
   let owners = 0;
   let answer;
+  let contexts = 0;
+  let retainedOnly = false;
+  let delayed = false;
   const seen = /* @__PURE__ */ new Set();
   return {
     observe(row, line, turn) {
@@ -28836,6 +28853,7 @@ function codexInterruption(sessionId, usage, cwd) {
       const reject = () => {
         eligible = false;
       };
+      if (postGap && (ended || !p || !id && !start || start && [p.turn_attribution?.turn_id, p.turn_attribution?.root_turn_id].some((value) => value !== void 0 && value !== p.turn_id))) return reject();
       if (!Number.isSafeInteger(row.ordinal) || row.ordinal < 0 || ordinal !== void 0 && row.ordinal !== ordinal + 1 || [row, p].some((part) => conflictingOwnerMetadata(part, sessionId)) || event === "turn_aborted") return reject();
       ordinal = row.ordinal;
       if (start || event === "task_complete") {
@@ -28843,7 +28861,7 @@ function codexInterruption(sessionId, usage, cwd) {
           return reject();
         if (start) {
           if (second || id && !ended || id === p.turn_id || p.turn_attribution?.turn_trigger !== "user" || conflictingOwnerMetadata(p.turn_attribution, sessionId)) return reject();
-          second = !!id;
+          second = !!id || !!postGap;
           previous = id;
           id = p.turn_id;
           ended = false;
@@ -28856,9 +28874,17 @@ function codexInterruption(sessionId, usage, cwd) {
         return;
       }
       if (previous && !answer && !turn && lateCommand(row, line, sessionId, previous)) return;
+      if (postGap && !turn && !answer && owners === 1 && p?.turn_id !== id && typeof p?.turn_id === "string" && CODEX_TURN_ID.test(p.turn_id) && lateCommand(row, line, sessionId, p.turn_id) && postGap.previous?.(p.turn_id)) {
+        if (seen.has(p.item.id)) return reject();
+        seen.add(p.item.id);
+        delayed = true;
+        return;
+      }
       const chat = chatMetadata(p);
       const raw = p?.internal_chat_message_metadata_passthrough;
       if (chat === null || typeof raw === "string" && JSON.stringify(chat) !== raw || [row, p, chat].some((part) => part && [part.turn_id, part.root_turn_id].some((value) => value !== void 0 && value !== id)) || row.type === "turn_context" && (p?.turn_id !== id || p?.cwd !== void 0 && (!cwd || typeof p.cwd !== "string" || !path6.isAbsolute(p.cwd) || p.cwd.split(/[\\/]/).includes("..") || path6.normalize(p.cwd + path6.sep) !== path6.normalize(cwd + path6.sep)))) return reject();
+      if (postGap && (conflictingOwnerMetadata(chat, sessionId) || row.type === "turn_context" && (++contexts !== 1 || owners || !p?.cwd || JSON.stringify(row) !== line)))
+        return reject();
       if (answer) {
         const bound = row.type === "token_usage_record" && p && p.turn_id === id && Object.keys(p).every((name) => name === "turn_id");
         if (turn || row.metadata !== void 0 || !bound && !(event === "token_count" && usage(p)) || JSON.stringify(row) !== line.replace(/("used_percent":\d+)\.0(?=[,}])/g, "$1")) return reject();
@@ -28866,24 +28892,29 @@ function codexInterruption(sessionId, usage, cwd) {
       }
       if (!turn && row.type === "response_item" && (p?.role === "user" || p?.role === "assistant"))
         return reject();
+      if (postGap && turn?.harnessOnly) return reject();
       if (!turn || turn.harnessOnly) return;
       if (ended || turn.captureBlocked || turn.codexTurnId !== id || row.type !== "response_item" || !turn.id || turn.id.length > 128 || p?.id !== turn.id || seen.has(turn.id) || seen.size >= 65536)
         return reject();
       seen.add(turn.id);
       if (turn.role === "user") {
         const kinds = chat?.content_item_kinds;
-        if (!turn.ownerEvidence || codexOwnerTurnId(row) !== id || JSON.stringify(row) !== line || p.status !== void 0 && p.status !== "completed" || kinds !== void 0 && (!Array.isArray(kinds) || kinds.length !== 1 || kinds[0] !== "user.text") || p?.content?.length !== 1 || p.content[0]?.type !== "input_text" || chat?.content_item_metadata?.[0]?.provenance?.type !== "user")
+        if (postGap && (owners || contexts !== 1) || !turn.ownerEvidence || codexOwnerTurnId(row) !== id || JSON.stringify(row) !== line || p.status !== void 0 && p.status !== "completed" || kinds !== void 0 && (!Array.isArray(kinds) || kinds.length !== 1 || kinds[0] !== "user.text") || p?.content?.length !== 1 || p.content[0]?.type !== "input_text" || chat?.content_item_metadata?.[0]?.provenance?.type !== "user")
           return reject();
         owners++;
       } else if (!owners) return reject();
       else if (turn.phase !== "commentary") {
         const retained = row.metadata?.retained_source ?? p.metadata?.retained_source;
+        if (postGap) {
+          if (p.status !== "completed" || raw !== void 0 && codexOwnerTurnId(row) !== id) return reject();
+          retainedOnly = raw === void 0 && !!retained;
+        }
         if (!second || turn.phase !== "final" || codexOwnerTurnId(row) !== id && !retained || p?.phase !== "final_answer" || p.status !== void 0 && p.status !== "completed" || JSON.stringify(row) !== line || p?.content?.length !== 1 || p.content[0]?.type !== "output_text" || typeof p.content[0].text !== "string" || !p.content[0].text.trim()) return reject();
         answer = p.content[0].text;
       }
     },
     result() {
-      return eligible && second && id && owners && (!ended || answer) ? { id, owners, answer } : void 0;
+      return eligible && second && id && owners && (!ended || answer) && (!postGap || retainedOnly || delayed) ? { id, owners, answer } : void 0;
     }
   };
 }
@@ -31705,7 +31736,7 @@ function agentDevice() {
 var cachedAgentVersion = null;
 function agentVersion() {
   if (cachedAgentVersion) return cachedAgentVersion;
-  cachedAgentVersion = "0.2.140";
+  cachedAgentVersion = "0.2.141";
   return cachedAgentVersion;
 }
 function agentCapabilities() {
@@ -41135,6 +41166,8 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
   } : void 0);
   const feedback = verification?.feedbackTurn && process.env.MEMLIN_HOST === "codex" ? codexRestartBinding(verification.feedbackTurn) : null;
   const restart = binding && verification?.codexRestartTurnId ? codexRestartProof(verification.codexRestartTurnId) : null;
+  const stop = restart && sessionId && verification?.codexStop;
+  const nativeRows = [];
   let restartGuard;
   const raw = await readCaptureTranscriptTail(
     transcriptPath,
@@ -41172,6 +41205,7 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
         feedback?.observe(row, turn);
         verification?.optional?.history.observe(turn);
         binding?.observe(row, turn);
+        if (stop && nativeRows.length <= 65536) nativeRows.push(line);
         restart?.observe(row, turn);
         if (cursor && (!turn || !cursorTurn && JSON.stringify(row) !== line))
           throw new CaptureVerificationError();
@@ -41302,8 +41336,18 @@ async function readExchangeOnce(transcriptPath, sessionId, verification) {
   }
   if (omittedCurrent && !priorAnswer) throw new CaptureVerificationError();
   const match = binding?.result();
-  if (match === "unverified") return null;
-  if (match === "verified") {
+  if (match === "unverified") {
+    if (!stop || !sessionId || clipped || nativeRows.length > 65536 || !binding?.beforeStart() || !latestOwner || latestOwner.duplicate || !latestOwner.id || userIds.length !== 1 || userIds[0] !== latestOwner.id || !confirmedFinal || priorAnswer || harnessFollowup) return null;
+    const proof = codexInterruption(sessionId, passiveCodexUsage, stop.cwd, stop);
+    for (let i = nativeRows.length - 1; i >= 0; i--) {
+      const line = nativeRows[i];
+      const row = JSON.parse(line);
+      proof.observe(row, line, parseTranscriptTurn(row, true, sessionId));
+    }
+    const verified = proof.result();
+    if (!verified?.answer || verified.answer !== stop.answer || verified.owners !== 1 || verified.id !== verification?.codexRestartTurnId) return null;
+  }
+  if (match === "verified" || match === "unverified") {
     if (!restartGuard || !verification?.guardRestartFile) return null;
     verification.guardRestartFile(restartGuard);
   }
@@ -43070,7 +43114,7 @@ async function legacyMoveEvidence(identity, scope, root, proofs, signal) {
   }
   throw new CaptureScopeMismatch(false);
 }
-async function interruptedCodexRestart(file2, identity, receipt, held, turnId, answer, cwd, signal) {
+async function interruptedCodexRestart(file2, identity, receipt, held, turnId, answer, cwd, signal, onVerified) {
   let candidate2;
   await verifyCaptureSources(
     file2,
@@ -43088,6 +43132,7 @@ async function interruptedCodexRestart(file2, identity, receipt, held, turnId, a
       turnId,
       answer,
       accept(text2, id, source, current2) {
+        onVerified(source);
         if (!explicitSessionCancellation(text2, null) && (!/^new objective:/i.test(text2) || isDependentOwnerTurn(text2) || explicitOwnerSelection({ user_message: text2, previous: null })?.action !== "replace"))
           return;
         candidate2 = { text: text2, current: current2, source: { ...source, interruptedRestart: true, event: checkpointFingerprint({
@@ -43210,6 +43255,7 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
       transcriptPath: file2
     });
     stage = "gap";
+    let previousTurn;
     const acknowledge = await captureGapSnapshot(scope, async (proofs) => {
       const root = ctx.workspaceRoot;
       if (!root || !identity.projectId || !generation || routing.hazard !== "none" || !routing.confirmedRoute || routing.lookupFailed || !ctx.workspaceBound || await fs20.realpath(file2) !== file2 || await fs20.realpath(cwd) !== cwd)
@@ -43232,7 +43278,9 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
         await prior?.recheckBinding?.();
         await checkFile();
       };
-    }).catch(async (error40) => {
+    }, { boundary: captureBoundary, bind: (matches) => {
+      previousTurn = matches;
+    } }).catch(async (error40) => {
       await recordCaptureGap(
         scope,
         () => sampleCaptureFloor(payload.transcript_path ?? null),
@@ -43256,6 +43304,8 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
       ...receipt ? [receipt.source] : []
     ];
     const priorAttempt = !receipt ? await inputs.restartAttempt() : null;
+    if (payload.turn_id && previousTurn?.(payload.turn_id))
+      return { status: "unconfirmed", reason: "checkpoint_owner_missing", stage: "transcript" };
     if (priorAttempt) previousSources.push(priorAttempt);
     stage = "transcript";
     const held = await inputs.openTurn();
@@ -43274,6 +43324,11 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
       after: priorAttempt ?? (interrupted ? pending.at(-1).source : void 0),
       cursorStop: payload.cursorStop,
       feedbackTurn: payload.turn_id,
+      codexStop: payload.last_assistant_message ? {
+        cwd,
+        answer: payload.last_assistant_message,
+        previous: priorAttempt ? void 0 : previousTurn
+      } : void 0,
       codexRestartTurnId: host === "codex" && acknowledge && !receipt && !pending.length && routing.confirmedRoute && routing.hazard === "none" && hasCaptureFloor(captureBoundary) ? payload.turn_id ?? null : void 0,
       guardRestartFile: (assertCurrent) => {
         verifyFile = assertCurrent;
@@ -43300,6 +43355,7 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
         if (coveredCompletion && await duplicateStop().catch(() => false)) return "duplicate";
         if (await duplicateCursorCompletion(ctx, payload, routing, nativeCursor).catch(() => false))
           return "duplicate";
+        let predecessor;
         if (host === "codex" && payload.turn_id && payload.last_assistant_message && !independent2 && !nativeCursor && generation && !signal.aborted && receipt && !receipt.uncertain && !receipt.followers?.length && !pending.length && routing.confirmedRoute && routing.projectId && !routing.lookupFailed && routing.hazard === "none" && !ctx.privateSession && !ctx.readOnlySession && !(await journal.pending()).length) {
           const restart = await interruptedCodexRestart(
             file2,
@@ -43309,8 +43365,14 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
             payload.turn_id,
             payload.last_assistant_message,
             cwd,
-            signal
-          ).catch(() => null);
+            signal,
+            ({ bytes, sha256 }) => {
+              predecessor = { turnId: payload.turn_id, bytes, sha256 };
+            }
+          ).catch(() => {
+            predecessor = void 0;
+            return null;
+          });
           if (restart) {
             await recheckCaptureBinding(ctx, cwd, identity, true);
             await ensureCaptureAllowed(identity);
@@ -43323,7 +43385,9 @@ async function maybeUpsertWorkingMemory(ctx, payload, routing, host, signal, opt
         await recordCaptureGap(
           scope,
           () => sampleCaptureFloor(payload.transcript_path ?? null),
-          transcriptSessionId
+          transcriptSessionId,
+          false,
+          predecessor
         );
       } else if (error40 instanceof CaptureVerificationError && acknowledge && payload.transcript_path && routing.confirmedRoute && routing.hazard === "none" && !nativeCursor && !interrupted && !receipt && !pending.length && hasCaptureFloor(identity.captureBoundary)) {
         signal.throwIfAborted();
@@ -43963,7 +44027,7 @@ var PLUGIN_RUNTIME_TIMEOUT_MS = 150;
 var VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/;
 var HOSTS3 = /* @__PURE__ */ new Set(["cursor", "antigravity", "codex", "claude-code", "windsurf", "vscode"]);
 function ownVersion() {
-  const version3 = "0.2.140";
+  const version3 = "0.2.141";
   return typeof version3 === "string" && VERSION.test(version3) ? version3 : null;
 }
 async function reportPluginRuntime(report) {
